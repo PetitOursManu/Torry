@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/torry-logo-dark.png">
+    <img src="docs/images/torry-logo.png" alt="Torry" width="420">
+  </picture>
+</p>
+
 # Torry for Emby
 
 **Torry for Emby** est une extension qui télécharge des torrents directement sur le serveur Emby, avec un moteur
@@ -238,7 +245,7 @@ docker exec "$CONTAINER" grep -i "torry" /config/logs/embyserver.txt | tail -3
 Vous devez voir :
 
 ```
-Info App: Loading PetitOurs.Torry, Version=0.4.1.0 ... from /config/plugins/PetitOurs.Torry.dll
+Info App: Loading PetitOurs.Torry, Version=0.4.2.0 ... from /config/plugins/PetitOurs.Torry.dll
 Info Torry: Torry démarré : 0 tâche(s), port BitTorrent 6881.
 ```
 

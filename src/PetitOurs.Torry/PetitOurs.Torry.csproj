@@ -21,6 +21,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Web\torry.html" />
     <EmbeddedResource Include="Web\torry.js" />
+    <EmbeddedResource Include="Images\thumb.png" />
   </ItemGroup>
 
   <ItemGroup>

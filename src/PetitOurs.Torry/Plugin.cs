@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using MediaBrowser.Common.Configuration;
 using MediaBrowser.Common.Plugins;
+using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
 
@@ -10,7 +12,7 @@ namespace PetitOurs.Torry
     /// <summary>
     /// Torry for Emby — extension communautaire indépendante, sans affiliation officielle avec Emby.
     /// </summary>
-    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
+    public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages, IHasThumbImage
     {
         public static readonly Guid PluginGuid = new Guid("ae967ccc-2927-494e-aae6-3db68f8913cf");
 
@@ -30,6 +32,15 @@ namespace PetitOurs.Torry
         public override string Description => "Téléchargement BitTorrent intégré au serveur Emby. Extension communautaire indépendante, sans affiliation avec Emby.";
 
         public override Guid Id => PluginGuid;
+
+        /// <summary>Logo affiché sur la carte du plugin (liste des plugins d'Emby).</summary>
+        public Stream GetThumbImage()
+        {
+            var type = GetType();
+            return type.Assembly.GetManifestResourceStream(type.Namespace + ".Images.thumb.png");
+        }
+
+        public ImageFormat ThumbImageFormat => ImageFormat.Png;
 
         /// <summary>
         /// Page web unique (navigateur uniquement) : visible dans le menu d'administration du serveur

@@ -50,6 +50,9 @@ namespace PetitOurs.Torry.Core
         /// <summary>Dossiers de destination par type de contenu (bibliothèques Emby). Vide = tout va dans « terminés ».</summary>
         public List<DestinationFolder> Destinations { get; set; } = new List<DestinationFolder>();
 
+        /// <summary>Langue de l'interface : « auto » (celle de l'interface Emby), « fr » ou « en ».</summary>
+        public string Language { get; set; } = Lang.Auto;
+
         public const int MaxDestinations = 30;
 
         public TorryOptions Clone()
@@ -67,53 +70,54 @@ namespace PetitOurs.Torry.Core
             var errors = new List<string>(PathGuard.ValidateFolderConfiguration(IncompleteDirectory, CompletedDirectory));
             if (ListenPort < 1024 || ListenPort > 65535)
             {
-                errors.Add("Le port BitTorrent doit être compris entre 1024 et 65535.");
+                errors.Add(Lang.T("Le port BitTorrent doit être compris entre 1024 et 65535.", "The BitTorrent port must be between 1024 and 65535."));
             }
 
             if (MaxDownloadRateKiB < 0 || MaxUploadRateKiB < 0)
             {
-                errors.Add("Les limites de débit ne peuvent pas être négatives (0 = illimité).");
+                errors.Add(Lang.T("Les limites de débit ne peuvent pas être négatives (0 = illimité).", "Rate limits cannot be negative (0 = unlimited)."));
             }
 
             if (MaxDownloadRateKiB > 2_000_000 || MaxUploadRateKiB > 2_000_000)
             {
-                errors.Add("Limite de débit trop élevée (2 000 000 Kio/s maximum).");
+                errors.Add(Lang.T("Limite de débit trop élevée (2 000 000 Kio/s maximum).", "Rate limit too high (2,000,000 KiB/s maximum)."));
             }
 
             if (MaxActiveDownloads < 1 || MaxActiveDownloads > 20)
             {
-                errors.Add("Le nombre de téléchargements simultanés doit être compris entre 1 et 20.");
+                errors.Add(Lang.T("Le nombre de téléchargements simultanés doit être compris entre 1 et 20.", "The number of simultaneous downloads must be between 1 and 20."));
             }
 
             if (MaxConnections < 10 || MaxConnections > 1000)
             {
-                errors.Add("Le nombre maximal de connexions doit être compris entre 10 et 1000.");
+                errors.Add(Lang.T("Le nombre maximal de connexions doit être compris entre 10 et 1000.", "The maximum number of connections must be between 10 and 1000."));
             }
 
             if (SeedRatioLimit < 0 || SeedRatioLimit > 100)
             {
-                errors.Add("Le ratio de partage doit être compris entre 0 et 100 (0 = sans limite).");
+                errors.Add(Lang.T("Le ratio de partage doit être compris entre 0 et 100 (0 = sans limite).", "The seed ratio must be between 0 and 100 (0 = no limit)."));
             }
 
             if (SeedTimeLimitMinutes < 0 || SeedTimeLimitMinutes > 525600)
             {
-                errors.Add("La durée de partage doit être comprise entre 0 et 525 600 minutes (0 = sans limite).");
+                errors.Add(Lang.T("La durée de partage doit être comprise entre 0 et 525 600 minutes (0 = sans limite).", "The seeding time must be between 0 and 525,600 minutes (0 = no limit)."));
             }
 
             if (TrashRetentionDays < 0 || TrashRetentionDays > 3650)
             {
-                errors.Add("La durée de conservation de la corbeille doit être comprise entre 0 et 3650 jours (0 = jamais vidée automatiquement).");
+                errors.Add(Lang.T("La durée de conservation de la corbeille doit être comprise entre 0 et 3650 jours (0 = jamais vidée automatiquement).", "The trash retention period must be between 0 and 3650 days (0 = never emptied automatically)."));
             }
 
             errors.AddRange(ValidateDestinations());
             return errors;
         }
-            private IEnumerable<string> ValidateDestinations()
+
+        private IEnumerable<string> ValidateDestinations()
         {
             var list = Destinations ?? new List<DestinationFolder>();
             if (list.Count > MaxDestinations)
             {
-                yield return "Trop de dossiers de destination (" + MaxDestinations + " maximum).";
+                yield return Lang.T("Trop de dossiers de destination (" + MaxDestinations + " maximum).", "Too many destination folders (" + MaxDestinations + " maximum).");
                 yield break;
             }
 
@@ -121,49 +125,49 @@ namespace PetitOurs.Torry.Core
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var d in list)
             {
-                var label = string.IsNullOrWhiteSpace(d?.Name) ? "(sans nom)" : d.Name.Trim();
+                var label = string.IsNullOrWhiteSpace(d?.Name) ? Lang.T("(sans nom)", "(unnamed)") : d.Name.Trim();
                 if (d == null || string.IsNullOrWhiteSpace(d.Name))
                 {
-                    yield return "Chaque dossier de destination doit avoir un nom.";
+                    yield return Lang.T("Chaque dossier de destination doit avoir un nom.", "Every destination folder must have a name.");
                     continue;
                 }
 
                 if (d.Name.Trim().Length > 60)
                 {
-                    yield return "Destination « " + label + " » : nom trop long (60 caractères maximum).";
+                    yield return Lang.T("Destination « " + label + " » : nom trop long (60 caractères maximum).", "Destination “" + label + "”: name too long (60 characters maximum).");
                 }
 
                 if (!names.Add(d.Name.Trim()))
                 {
-                    yield return "Deux dossiers de destination portent le nom « " + label + " ».";
+                    yield return Lang.T("Deux dossiers de destination portent le nom « " + label + " ».", "Two destination folders are named “" + label + "”.");
                 }
 
                 if (string.IsNullOrEmpty(d.Id) || d.Id.Length > 32 || !d.Id.All(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) || !ids.Add(d.Id))
                 {
-                    yield return "Destination « " + label + " » : identifiant invalide.";
+                    yield return Lang.T("Destination « " + label + " » : identifiant invalide.", "Destination “" + label + "”: invalid identifier.");
                 }
 
                 if (!MediaTypes.IsKnownContentType(d.ContentType))
                 {
-                    yield return "Destination « " + label + " » : type de contenu inconnu.";
+                    yield return Lang.T("Destination « " + label + " » : type de contenu inconnu.", "Destination “" + label + "”: unknown content type.");
                 }
 
                 if (string.IsNullOrWhiteSpace(d.Path) || !System.IO.Path.IsPathFullyQualified(d.Path))
                 {
-                    yield return "Destination « " + label + " » : le chemin doit être absolu.";
+                    yield return Lang.T("Destination « " + label + " » : le chemin doit être absolu.", "Destination “" + label + "”: the path must be absolute.");
                     continue;
                 }
 
                 var path = PathGuard.NormalizeDirectory(d.Path);
                 if (System.IO.Path.GetPathRoot(path) == path)
                 {
-                    yield return "Destination « " + label + " » : la racine du système de fichiers est interdite.";
+                    yield return Lang.T("Destination « " + label + " » : la racine du système de fichiers est interdite.", "Destination “" + label + "”: the file system root is not allowed.");
                 }
 
                 if (!string.IsNullOrWhiteSpace(IncompleteDirectory) && System.IO.Path.IsPathFullyQualified(IncompleteDirectory)
                     && (PathGuard.IsSameOrInside(path, IncompleteDirectory) || PathGuard.IsSameOrInside(IncompleteDirectory, path)))
                 {
-                    yield return "Destination « " + label + " » : elle ne doit ni contenir le dossier « en cours », ni s'y trouver.";
+                    yield return Lang.T("Destination « " + label + " » : elle ne doit ni contenir le dossier « en cours », ni s'y trouver.", "Destination “" + label + "”: it must neither contain the “incomplete” folder nor be inside it.");
                 }
             }
         }

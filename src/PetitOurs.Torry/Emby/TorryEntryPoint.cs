@@ -2,11 +2,13 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using MediaBrowser.Common.Configuration;
+using MediaBrowser.Controller.Configuration;
 using MediaBrowser.Controller.Library;
 using MediaBrowser.Controller.Plugins;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.IO;
 using MediaBrowser.Model.Logging;
+using PetitOurs.Torry.Core;
 using PetitOurs.Torry.Engine;
 using PetitOurs.Torry.Persistence;
 
@@ -24,10 +26,12 @@ namespace PetitOurs.Torry.Emby
         private readonly ILibraryMonitor _libraryMonitor;
         private readonly IProviderManager _providerManager;
         private readonly IFileSystem _fileSystem;
+        private readonly IServerConfigurationManager _serverConfiguration;
         private TorrentTaskManager _manager;
 
-        public TorryEntryPoint(ILogManager logManager, IApplicationPaths paths, ILibraryManager libraryManager, ILibraryMonitor libraryMonitor, IProviderManager providerManager, IFileSystem fileSystem)
+        public TorryEntryPoint(ILogManager logManager, IApplicationPaths paths, ILibraryManager libraryManager, ILibraryMonitor libraryMonitor, IProviderManager providerManager, IFileSystem fileSystem, IServerConfigurationManager serverConfiguration)
         {
+            _serverConfiguration = serverConfiguration;
             _logger = logManager.GetLogger("Torry");
             _paths = paths;
             _libraryManager = libraryManager;
@@ -44,7 +48,22 @@ namespace PetitOurs.Torry.Emby
 
         public void Run()
         {
-            var options = (Plugin.Instance?.Configuration ?? new PluginConfiguration()).ToOptions();
+            var configuration = Plugin.Instance?.Configuration ?? new PluginConfiguration();
+            var options = configuration.ToOptions();
+
+            // Langue : réglage manuel, sinon dernière langue détectée, sinon langue d'affichage du serveur Emby.
+            string serverCulture = null;
+            try
+            {
+                serverCulture = _serverConfiguration?.Configuration?.UICulture;
+            }
+            catch
+            {
+                // Configuration du serveur indisponible : français par défaut.
+            }
+
+            Lang.Detect(string.IsNullOrEmpty(configuration.DetectedLanguage) ? serverCulture : configuration.DetectedLanguage);
+            Lang.Configure(options.Language);
             var store = new TaskStore(Path.Combine(_paths.DataPath, "torry"));
             var log = new EmbyLog(_logger);
             var library = new EmbyLibraryNotifier(_libraryManager, _libraryMonitor, _providerManager, _fileSystem);

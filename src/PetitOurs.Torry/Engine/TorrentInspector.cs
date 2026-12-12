@@ -26,12 +26,12 @@ namespace PetitOurs.Torry.Engine
         {
             if (data.Length == 0)
             {
-                throw new TorryUserException("Fichier .torrent vide.");
+                throw new TorryUserException(Lang.T("Fichier .torrent vide.", "Empty .torrent file."));
             }
 
             if (data.Length > MaxTorrentFileBytes)
             {
-                throw new TorryUserException("Fichier .torrent trop volumineux (10 Mio maximum).");
+                throw new TorryUserException(Lang.T("Fichier .torrent trop volumineux (10 Mio maximum).", "The .torrent file is too large (10 MiB maximum)."));
             }
 
             Torrent torrent;
@@ -42,11 +42,11 @@ namespace PetitOurs.Torry.Engine
             catch (ArgumentException ex) when (ex.Message.IndexOf("path", StringComparison.OrdinalIgnoreCase) >= 0)
             {
                 // PathValidator de MonoTorrent : chemin absolu ou remontée de dossier.
-                throw new TorryUserException("Torrent refusé : il contient un chemin de fichier dangereux.");
+                throw new TorryUserException(Lang.T("Torrent refusé : il contient un chemin de fichier dangereux.", "Torrent rejected: it contains an unsafe file path."));
             }
             catch (Exception)
             {
-                throw new TorryUserException("Fichier .torrent invalide ou illisible.");
+                throw new TorryUserException(Lang.T("Fichier .torrent invalide ou illisible.", "Invalid or unreadable .torrent file."));
             }
 
             Validate(torrent);
@@ -57,12 +57,12 @@ namespace PetitOurs.Torry.Engine
         {
             if (torrent.Files == null || torrent.Files.Count == 0)
             {
-                throw new TorryUserException("Le torrent ne contient aucun fichier.");
+                throw new TorryUserException(Lang.T("Le torrent ne contient aucun fichier.", "The torrent contains no files."));
             }
 
             if (torrent.Files.Count > MaxFileCount)
             {
-                throw new TorryUserException("Le torrent contient trop de fichiers (" + torrent.Files.Count + ").");
+                throw new TorryUserException(Lang.T("Le torrent contient trop de fichiers (" + torrent.Files.Count + ").", "The torrent contains too many files (" + torrent.Files.Count + ")."));
             }
 
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -70,17 +70,17 @@ namespace PetitOurs.Torry.Engine
             {
                 if (!PathGuard.TryValidateRelativePath(file.Path, out var reason))
                 {
-                    throw new TorryUserException("Torrent refusé : chemin de fichier dangereux (" + reason + ").");
+                    throw new TorryUserException(Lang.T("Torrent refusé : chemin de fichier dangereux (" + reason + ").", "Torrent rejected: unsafe file path (" + reason + ")."));
                 }
 
                 if (file.Length < 0)
                 {
-                    throw new TorryUserException("Torrent refusé : taille de fichier invalide.");
+                    throw new TorryUserException(Lang.T("Torrent refusé : taille de fichier invalide.", "Torrent rejected: invalid file size."));
                 }
 
                 if (!seen.Add(file.Path))
                 {
-                    throw new TorryUserException("Torrent refusé : deux fichiers portent le même chemin.");
+                    throw new TorryUserException(Lang.T("Torrent refusé : deux fichiers portent le même chemin.", "Torrent rejected: two files have the same path."));
                 }
             }
         }

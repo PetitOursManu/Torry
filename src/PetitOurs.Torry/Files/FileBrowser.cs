@@ -72,7 +72,7 @@ namespace PetitOurs.Torry.Files
         {
             if (root == null || string.IsNullOrWhiteSpace(root.Path))
             {
-                throw new FileOperationException("Dossier racine introuvable.");
+                throw new FileOperationException(Lang.T("Dossier racine introuvable.", "Root folder not found."));
             }
 
             var rootPath = PathGuard.NormalizeDirectory(root.Path);
@@ -85,7 +85,7 @@ namespace PetitOurs.Torry.Files
             var firstComponent = cleaned.Split(Separators)[0];
             if (string.Equals(firstComponent, TrashFolderName, StringComparison.OrdinalIgnoreCase))
             {
-                throw new UnsafePathException("Ce dossier est réservé à la corbeille de Torry.");
+                throw new UnsafePathException(Lang.T("Ce dossier est réservé à la corbeille de Torry.", "This folder is reserved for Torry's trash."));
             }
 
             var full = PathGuard.CombineInside(rootPath, cleaned);
@@ -114,15 +114,15 @@ namespace PetitOurs.Torry.Files
             {
                 if (File.Exists(full))
                 {
-                    throw new FileOperationException("Ce chemin est un fichier, pas un dossier.");
+                    throw new FileOperationException(Lang.T("Ce chemin est un fichier, pas un dossier.", "This path is a file, not a folder."));
                 }
 
                 if (string.IsNullOrEmpty((relative ?? string.Empty).Trim(Separators)))
                 {
-                    throw new FileOperationException("Le dossier « " + root.Name + " » n'existe pas ou n'est pas monté dans le conteneur.");
+                    throw new FileOperationException(Lang.T("Le dossier « " + root.Name + " » n'existe pas ou n'est pas monté dans le conteneur.", "The “" + root.Name + "” folder does not exist or is not mounted in the container."));
                 }
 
-                throw new FileOperationException("Dossier introuvable.");
+                throw new FileOperationException(Lang.T("Dossier introuvable.", "Folder not found."));
             }
 
             var view = new DirectoryListingView
@@ -197,17 +197,17 @@ namespace PetitOurs.Torry.Files
             var trimmed = (name ?? string.Empty).Trim();
             if (trimmed.Length == 0)
             {
-                throw new FileOperationException("Le nom ne peut pas être vide.");
+                throw new FileOperationException(Lang.T("Le nom ne peut pas être vide.", "The name cannot be empty."));
             }
 
             if (trimmed.IndexOfAny(Separators) >= 0)
             {
-                throw new FileOperationException("Le nom ne peut pas contenir « / » ni « \\ ».");
+                throw new FileOperationException(Lang.T("Le nom ne peut pas contenir « / » ni « \\ ».", "The name cannot contain “/” or “\\”."));
             }
 
             if (!PathGuard.TryValidateRelativePath(trimmed, out var reason))
             {
-                throw new FileOperationException("Nom refusé (" + reason + ").");
+                throw new FileOperationException(Lang.T("Nom refusé (" + reason + ").", "Name rejected (" + reason + ")."));
             }
 
             return trimmed;
@@ -218,13 +218,13 @@ namespace PetitOurs.Torry.Files
             var parent = Resolve(root, parentRelative);
             if (!Directory.Exists(parent))
             {
-                throw new FileOperationException("Dossier parent introuvable.");
+                throw new FileOperationException(Lang.T("Dossier parent introuvable.", "Parent folder not found."));
             }
 
             var target = PathGuard.CombineInside(parent, ValidateName(name));
             if (Directory.Exists(target) || File.Exists(target))
             {
-                throw new FileOperationException("Un élément porte déjà ce nom.");
+                throw new FileOperationException(Lang.T("Un élément porte déjà ce nom.", "An item with this name already exists."));
             }
 
             try
@@ -245,31 +245,31 @@ namespace PetitOurs.Torry.Files
             var source = Resolve(sourceRoot, sourceRelative);
             if (string.Equals(source, PathGuard.NormalizeDirectory(sourceRoot.Path), StringComparison.Ordinal))
             {
-                throw new FileOperationException("Impossible de déplacer un dossier racine.");
+                throw new FileOperationException(Lang.T("Impossible de déplacer un dossier racine.", "A root folder cannot be moved."));
             }
 
             var isDirectory = Directory.Exists(source);
             if (!isDirectory && !File.Exists(source))
             {
-                throw new FileOperationException("Élément introuvable.");
+                throw new FileOperationException(Lang.T("Élément introuvable.", "Item not found."));
             }
 
             var targetDirectory = Resolve(targetRoot, targetDirectoryRelative);
             if (!Directory.Exists(targetDirectory))
             {
-                throw new FileOperationException("Dossier de destination introuvable.");
+                throw new FileOperationException(Lang.T("Dossier de destination introuvable.", "Destination folder not found."));
             }
 
             if (isDirectory && PathGuard.IsSameOrInside(source, targetDirectory))
             {
-                throw new FileOperationException("Impossible de déplacer un dossier dans lui-même.");
+                throw new FileOperationException(Lang.T("Impossible de déplacer un dossier dans lui-même.", "A folder cannot be moved into itself."));
             }
 
             var name = string.IsNullOrWhiteSpace(newName) ? Path.GetFileName(source) : ValidateName(newName);
             var target = PathGuard.CombineInside(targetDirectory, name);
             if (string.Equals(target, source, StringComparison.Ordinal))
             {
-                throw new FileOperationException("L'élément est déjà à cet emplacement, sous ce nom.");
+                throw new FileOperationException(Lang.T("L'élément est déjà à cet emplacement, sous ce nom.", "The item is already at this location under this name."));
             }
 
             return new MovePlan
@@ -285,8 +285,27 @@ namespace PetitOurs.Torry.Files
             };
         }
 
-        /// <summary>Texte à saisir pour confirmer une suppression définitive.</summary>
+        /// <summary>Texte à saisir pour confirmer une suppression définitive (interface en français).</summary>
         public const string DeleteConfirmation = "SUPPRIMER";
+
+        /// <summary>Même confirmation, interface en anglais.</summary>
+        public const string DeleteConfirmationEnglish = "DELETE";
+
+        /// <summary>
+        /// Vérifie la confirmation explicite d'une suppression définitive. Le mot des deux langues est accepté :
+        /// ce qui compte est que l'utilisateur l'ait saisi, pas la langue de son interface.
+        /// </summary>
+        public static void RequireDeleteConfirmation(string confirmation)
+        {
+            var typed = (confirmation ?? string.Empty).Trim();
+            if (!string.Equals(typed, DeleteConfirmation, StringComparison.Ordinal)
+                && !string.Equals(typed, DeleteConfirmationEnglish, StringComparison.Ordinal))
+            {
+                throw new FileOperationException(Lang.T(
+                    "Confirmation explicite requise : saisissez « " + DeleteConfirmation + " ».",
+                    "Explicit confirmation required: type “" + DeleteConfirmationEnglish + "”."));
+            }
+        }
 
         /// <summary>Valide une suppression : jamais une racine, jamais à travers un lien symbolique.</summary>
         public static MovePlan PlanDelete(BrowseRoot root, string relative)
@@ -294,13 +313,13 @@ namespace PetitOurs.Torry.Files
             var full = Resolve(root, relative);
             if (string.Equals(full, PathGuard.NormalizeDirectory(root.Path), StringComparison.Ordinal))
             {
-                throw new FileOperationException("Impossible de supprimer un dossier racine.");
+                throw new FileOperationException(Lang.T("Impossible de supprimer un dossier racine.", "A root folder cannot be deleted."));
             }
 
             var isDirectory = Directory.Exists(full);
             if (!isDirectory && !File.Exists(full))
             {
-                throw new FileOperationException("Élément introuvable.");
+                throw new FileOperationException(Lang.T("Élément introuvable.", "Item not found."));
             }
 
             return new MovePlan
@@ -334,7 +353,7 @@ namespace PetitOurs.Torry.Files
         {
             if (string.IsNullOrEmpty(id) || id.Length > 64 || !id.All(c => (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')))
             {
-                throw new UnsafePathException("Identifiant de corbeille invalide.");
+                throw new UnsafePathException(Lang.T("Identifiant de corbeille invalide.", "Invalid trash identifier."));
             }
 
             return Path.Combine(PathGuard.NormalizeDirectory(rootPath), TrashFolderName, id);
@@ -362,7 +381,7 @@ namespace PetitOurs.Torry.Files
                 : PathGuard.GetUniqueFilePath(desired);
             if (!PathGuard.IsInside(plan.TargetRoot.Path, target) && !string.Equals(target, PathGuard.NormalizeDirectory(plan.TargetRoot.Path), StringComparison.Ordinal))
             {
-                throw new UnsafePathException("Destination refusée.");
+                throw new UnsafePathException(Lang.T("Destination refusée.", "Destination rejected."));
             }
 
             return target;
@@ -380,7 +399,7 @@ namespace PetitOurs.Torry.Files
             var isDirectory = Directory.Exists(full);
             if (!isDirectory && !File.Exists(full))
             {
-                throw new FileOperationException("Élément introuvable.");
+                throw new FileOperationException(Lang.T("Élément introuvable.", "Item not found."));
             }
 
             var view = new ItemAnalysisView { Name = Path.GetFileName(full), IsDirectory = isDirectory };
@@ -555,7 +574,7 @@ namespace PetitOurs.Torry.Files
                 FileSystemInfo info = Directory.Exists(current) ? new DirectoryInfo(current) : (FileSystemInfo)new FileInfo(current);
                 if (info.Exists && info.LinkTarget != null)
                 {
-                    throw new UnsafePathException("Les liens symboliques ne sont pas pris en charge.");
+                    throw new UnsafePathException(Lang.T("Les liens symboliques ne sont pas pris en charge.", "Symbolic links are not supported."));
                 }
             }
         }

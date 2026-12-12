@@ -43,6 +43,15 @@ namespace PetitOurs.Torry
         /// <summary>Dossiers de destination par type de contenu Emby.</summary>
         public DestinationFolder[] Destinations { get; set; } = Array.Empty<DestinationFolder>();
 
+        /// <summary>Langue de l'interface : « auto », « fr » ou « en ».</summary>
+        public string Language { get; set; } = Defaults.Language;
+
+        /// <summary>
+        /// Dernière langue détectée en mode « auto » (langue de l'interface Emby de l'administrateur). Conservée
+        /// pour que les messages produits hors requête restent dans la bonne langue après un redémarrage.
+        /// </summary>
+        public string DetectedLanguage { get; set; }
+
         public TorryOptions ToOptions()
         {
             return new TorryOptions
@@ -62,6 +71,7 @@ namespace PetitOurs.Torry
                 AutoStartAfterMetadata = AutoStartAfterMetadata,
                 RefreshLibraryOnComplete = RefreshLibraryOnComplete,
                 TrashRetentionDays = TrashRetentionDays,
+                Language = Lang.NormalizeSetting(Language),
                 Destinations = (Destinations ?? Array.Empty<DestinationFolder>()).Where(d => d != null).Select(d => d.Clone()).ToList()
             };
         }
@@ -83,6 +93,7 @@ namespace PetitOurs.Torry
             AutoStartAfterMetadata = o.AutoStartAfterMetadata;
             RefreshLibraryOnComplete = o.RefreshLibraryOnComplete;
             TrashRetentionDays = o.TrashRetentionDays;
+            Language = Lang.NormalizeSetting(o.Language);
             Destinations = (o.Destinations ?? new System.Collections.Generic.List<DestinationFolder>()).Select(d => d.Clone()).ToArray();
         }
     }

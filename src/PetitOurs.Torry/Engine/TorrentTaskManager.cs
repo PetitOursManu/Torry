@@ -38,7 +38,9 @@ namespace PetitOurs.Torry.Engine
         private DateTime _lastSaveUtc = DateTime.MinValue;
         private bool _dirty;
         private string _startupError;
+        private bool _configurationInvalid;
         private readonly List<string> _warnings = new List<string>();
+        private readonly List<string> _folderWarnings = new List<string>();
         private bool _started;
         private bool _stopping;
         private DateTime _libraryCheckUtc = DateTime.MinValue;
@@ -86,7 +88,8 @@ namespace PetitOurs.Torry.Engine
                 var errors = _options.Validate();
                 if (errors.Count > 0)
                 {
-                    _startupError = "Configuration invalide : " + string.Join(" ", errors);
+                    _startupError = Lang.T("Configuration invalide : ", "Invalid configuration: ") + string.Join(" ", errors);
+                    _configurationInvalid = true;
                 }
                 else
                 {
@@ -116,7 +119,7 @@ namespace PetitOurs.Torry.Engine
             }
             catch (Exception ex)
             {
-                _startupError = "Démarrage du moteur impossible : " + DiskErrors.Describe(ex);
+                _startupError = Lang.T("Démarrage du moteur impossible : ", "Could not start the engine: ") + DiskErrors.Describe(ex);
                 _log.Error("Torry: démarrage impossible", ex);
                 RebuildStatus();
             }
@@ -231,7 +234,7 @@ namespace PetitOurs.Torry.Engine
             if (!magnetUri.StartsWith("magnet:?", StringComparison.OrdinalIgnoreCase) || magnetUri.Length > 8192
                 || !MagnetLink.TryParse(magnetUri, out var magnet))
             {
-                throw new TorryUserException("Lien magnet invalide.");
+                throw new TorryUserException(Lang.T("Lien magnet invalide.", "Invalid magnet link."));
             }
 
             await _gate.WaitAsync().ConfigureAwait(false);
@@ -315,23 +318,23 @@ namespace PetitOurs.Torry.Engine
                 var r = rt.Record;
                 if (r.State != TaskState.AwaitingSelection)
                 {
-                    throw new TorryUserException("La sélection des fichiers n'est possible qu'avant le début du téléchargement.");
+                    throw new TorryUserException(Lang.T("La sélection des fichiers n'est possible qu'avant le début du téléchargement.", "Files can only be selected before the download starts."));
                 }
 
                 var selection = new HashSet<int>(selectedIndices ?? Enumerable.Empty<int>());
                 if (selection.Count == 0)
                 {
-                    throw new TorryUserException("Sélectionnez au moins un fichier.");
+                    throw new TorryUserException(Lang.T("Sélectionnez au moins un fichier.", "Select at least one file."));
                 }
 
                 if (selection.Any(i => i < 0 || i >= r.Files.Count))
                 {
-                    throw new TorryUserException("Sélection de fichiers invalide.");
+                    throw new TorryUserException(Lang.T("Sélection de fichiers invalide.", "Invalid file selection."));
                 }
 
                 if (!string.IsNullOrEmpty(destinationId) && _options.FindDestination(destinationId) == null)
                 {
-                    throw new TorryUserException("Dossier de destination inconnu.");
+                    throw new TorryUserException(Lang.T("Dossier de destination inconnu.", "Unknown destination folder."));
                 }
 
                 ApplySelection(r, selection);
@@ -374,7 +377,7 @@ namespace PetitOurs.Torry.Engine
                         await StopManagerAsync(rt).ConfigureAwait(false);
                         break;
                     default:
-                        throw new TorryUserException("Impossible de mettre en pause dans l'état actuel.");
+                        throw new TorryUserException(Lang.T("Impossible de mettre en pause dans l'état actuel.", "Cannot pause in the current state."));
                 }
 
                 r.State = TaskState.Paused;
@@ -398,7 +401,7 @@ namespace PetitOurs.Torry.Engine
                 var r = rt.Record;
                 if (r.State != TaskState.Paused && r.State != TaskState.Cancelled && r.State != TaskState.Error)
                 {
-                    throw new TorryUserException("Cette tâche n'est pas en pause.");
+                    throw new TorryUserException(Lang.T("Cette tâche n'est pas en pause.", "This task is not paused."));
                 }
 
                 r.ErrorMessage = null;
@@ -452,7 +455,7 @@ namespace PetitOurs.Torry.Engine
                 }
                 else if (r.State == TaskState.Completed || r.State == TaskState.Cancelled || r.State == TaskState.Finalizing)
                 {
-                    throw new TorryUserException("Impossible d'annuler dans l'état actuel.");
+                    throw new TorryUserException(Lang.T("Impossible d'annuler dans l'état actuel.", "Cannot cancel in the current state."));
                 }
                 else
                 {
@@ -485,7 +488,7 @@ namespace PetitOurs.Torry.Engine
                 var r = rt.Record;
                 if (deleteFiles && !string.Equals(confirmation, r.Id, StringComparison.Ordinal))
                 {
-                    throw new TorryUserException("Confirmation explicite requise pour supprimer les fichiers.");
+                    throw new TorryUserException(Lang.T("Confirmation explicite requise pour supprimer les fichiers.", "Explicit confirmation required to delete the files."));
                 }
 
                 await DetachManagerAsync(rt).ConfigureAwait(false);
@@ -495,7 +498,7 @@ namespace PetitOurs.Torry.Engine
                 {
                     var report = FileManager.DeleteTaskFiles(r);
                     result.DeletedFiles = report.DeletedFiles;
-                    result.Messages.AddRange(report.Skipped.Distinct().Select(s => "Ignoré : " + s + "."));
+                    result.Messages.AddRange(report.Skipped.Distinct().Select(s => Lang.T("Ignoré : " + s + ".", "Skipped: " + s + ".")));
                     result.Messages.AddRange(report.Errors.Distinct());
                     _log.Info("Torry: tâche « " + r.Name + " » supprimée avec ses fichiers (" + report.DeletedFiles + " fichier(s)).");
                 }
@@ -536,7 +539,7 @@ namespace PetitOurs.Torry.Engine
                 roots.Add(new BrowseRoot
                 {
                     Id = BrowseRoot.CompletedId,
-                    Name = "Téléchargements terminés",
+                    Name = Lang.T("Téléchargements terminés", "Completed downloads"),
                     Path = PathGuard.NormalizeDirectory(options.CompletedDirectory)
                 });
             }
@@ -561,7 +564,7 @@ namespace PetitOurs.Torry.Engine
         public BrowseRoot FindRoot(string id)
         {
             return GetBrowseRoots().FirstOrDefault(r => string.Equals(r.Id, id, StringComparison.Ordinal))
-                ?? throw new FileOperationException("Dossier racine inconnu.");
+                ?? throw new FileOperationException(Lang.T("Dossier racine inconnu.", "Unknown root folder."));
         }
 
         public IReadOnlyList<LibraryInfo> GetLibraries() => _library.GetLibraries();
@@ -585,14 +588,14 @@ namespace PetitOurs.Torry.Engine
             var parent = Path.GetDirectoryName(incomplete);
             if (string.IsNullOrEmpty(parent) || Path.GetPathRoot(parent) == parent)
             {
-                throw new TorryUserException("Le dossier « en cours » doit être dans un sous-dossier (par ex. /downloads/incomplete) pour que Torry puisse créer les dossiers de bibliothèque à côté.");
+                throw new TorryUserException(Lang.T("Le dossier « en cours » doit être dans un sous-dossier (par ex. /downloads/incomplete) pour que Torry puisse créer les dossiers de bibliothèque à côté.", "The “incomplete” folder must be in a subfolder (e.g. /downloads/incomplete) so Torry can create the library folders next to it."));
             }
 
             var baseDirectory = Path.Combine(parent, LibrariesFolderName);
             var writeError = FileManager.CheckWritable(baseDirectory);
             if (writeError != null)
             {
-                throw new TorryUserException("Impossible de créer « " + baseDirectory + " » : " + writeError);
+                throw new TorryUserException(Lang.T("Impossible de créer « " + baseDirectory + " » : ", "Cannot create “" + baseDirectory + "”: ") + writeError);
             }
 
             var view = new PrepareLibrariesView { BaseDirectory = baseDirectory };
@@ -601,7 +604,7 @@ namespace PetitOurs.Torry.Engine
             var libraries = _library.GetLibraries().Where(l => MediaTypes.IsKnownContentType(l.ContentType)).ToList();
             if (libraries.Count == 0)
             {
-                throw new TorryUserException("Aucune bibliothèque Emby compatible (Films, Séries, Musique…) : créez-en d'abord dans Emby.");
+                throw new TorryUserException(Lang.T("Aucune bibliothèque Emby compatible (Films, Séries, Musique…) : créez-en d'abord dans Emby.", "No compatible Emby library (Movies, TV Shows, Music…): create one in Emby first."));
             }
 
             foreach (var library in libraries)
@@ -672,7 +675,9 @@ namespace PetitOurs.Torry.Engine
             await UpdateOptionsAsync(options).ConfigureAwait(false);
             view.Options = Options;
             var ok = view.Libraries.Count(l => l.Error == null);
-            view.Message = ok + " bibliothèque(s) prête(s)" + (ok < view.Libraries.Count ? ", " + (view.Libraries.Count - ok) + " en erreur" : string.Empty) + ".";
+            view.Message = Lang.T(
+                ok + " bibliothèque(s) prête(s)" + (ok < view.Libraries.Count ? ", " + (view.Libraries.Count - ok) + " en erreur" : string.Empty) + ".",
+                ok + " library(ies) ready" + (ok < view.Libraries.Count ? ", " + (view.Libraries.Count - ok) + " failed" : string.Empty) + ".");
             return view;
         }
 
@@ -697,7 +702,7 @@ namespace PetitOurs.Torry.Engine
 
                     if (r.State == TaskState.Finalizing || (r.State == TaskState.Error && r.ResumeState == TaskState.Finalizing))
                     {
-                        throw new FileOperationException("« " + r.Name + " » est en cours de finalisation : réessayez une fois la tâche terminée.");
+                        throw new FileOperationException(Lang.T("« " + r.Name + " » est en cours de finalisation : réessayez une fois la tâche terminée.", "“" + r.Name + "” is being finalized: try again once the task is done."));
                     }
 
                     if (rt.Manager != null)
@@ -708,7 +713,7 @@ namespace PetitOurs.Torry.Engine
                 }
 
                 RebuildStatus();
-                return stopped.Count == 0 ? null : "Partage arrêté pour : " + string.Join(", ", stopped) + ".";
+                return stopped.Count == 0 ? null : Lang.T("Partage arrêté pour : ", "Seeding stopped for: ") + string.Join(", ", stopped) + ".";
             }
             finally
             {
@@ -811,10 +816,10 @@ namespace PetitOurs.Torry.Engine
             var files = _files;
             if (!_started || files == null)
             {
-                throw new TorryUserException("Le moteur Torry n'est pas démarré.");
+                throw new TorryUserException(Lang.T("Le moteur Torry n'est pas démarré.", "The Torry engine is not started."));
             }
 
-            var result = _library.RefreshNow(files.CompletedRoot) ?? new LibraryRefreshResult { Message = "Actualisation impossible." };
+            var result = _library.RefreshNow(files.CompletedRoot) ?? new LibraryRefreshResult { Message = Lang.T("Actualisation impossible.", "Refresh failed.") };
             _libraryCheckUtc = DateTime.MinValue;
             _log.Info("Torry: actualisation manuelle de la bibliothèque : " + result.Message);
             return result;
@@ -832,7 +837,7 @@ namespace PetitOurs.Torry.Engine
             var incompleteError = FileManager.CheckWritable(options.IncompleteDirectory);
             if (incompleteError != null)
             {
-                throw new TorryUserException("Dossier « en cours » : " + incompleteError);
+                throw new TorryUserException(Lang.T("Dossier « en cours » : ", "“Incomplete” folder: ") + incompleteError);
             }
 
             foreach (var destination in options.Destinations ?? new List<DestinationFolder>())
@@ -840,14 +845,14 @@ namespace PetitOurs.Torry.Engine
                 var destinationError = FileManager.CheckWritable(destination.Path);
                 if (destinationError != null)
                 {
-                    throw new TorryUserException("Destination « " + destination.Name + " » (" + destination.Path + ") : " + destinationError);
+                    throw new TorryUserException(Lang.T("Destination « " + destination.Name + " » (" + destination.Path + ") : ", "Destination “" + destination.Name + "” (" + destination.Path + "): ") + destinationError);
                 }
             }
 
             var completedError = FileManager.CheckWritable(options.CompletedDirectory);
             if (completedError != null)
             {
-                throw new TorryUserException("Dossier « terminés » : " + completedError);
+                throw new TorryUserException(Lang.T("Dossier « terminés » : ", "“Completed” folder: ") + completedError);
             }
 
             await _gate.WaitAsync().ConfigureAwait(false);
@@ -857,7 +862,7 @@ namespace PetitOurs.Torry.Engine
                     || !string.Equals(PathGuard.NormalizeDirectory(options.CompletedDirectory), _files?.CompletedRoot, StringComparison.Ordinal);
                 if (foldersChanged && _files != null && _tasks.Any(t => IsActive(t.Record.State)))
                 {
-                    throw new TorryUserException("Mettez en pause ou terminez les tâches en cours avant de changer de dossier.");
+                    throw new TorryUserException(Lang.T("Mettez en pause ou terminez les tâches en cours avant de changer de dossier.", "Pause or finish the running tasks before changing folders."));
                 }
 
                 _options = options.Clone();
@@ -867,9 +872,10 @@ namespace PetitOurs.Torry.Engine
                     await _engine.ApplyAsync(_options).ConfigureAwait(false);
                 }
 
-                if (_startupError != null && _startupError.StartsWith("Configuration invalide", StringComparison.Ordinal))
+                if (_startupError != null && _configurationInvalid)
                 {
                     _startupError = null;
+                    _configurationInvalid = false;
                     foreach (var rt in _tasks.ToList())
                     {
                         await RestoreAsync(rt).ConfigureAwait(false);
@@ -1045,7 +1051,7 @@ namespace PetitOurs.Torry.Engine
             var r = rt.Record;
             if (!MagnetLink.TryParse(r.MagnetUri ?? string.Empty, out var magnet))
             {
-                SetError(rt, "Lien magnet enregistré illisible.");
+                SetError(rt, Lang.T("Lien magnet enregistré illisible.", "Saved magnet link is unreadable."));
                 return;
             }
 
@@ -1054,7 +1060,7 @@ namespace PetitOurs.Torry.Engine
             {
                 if (!PathGuard.IsInside(r.IncompleteRoot, r.WorkDirectory))
                 {
-                    throw new UnsafePathException("Dossier de travail hors du dossier autorisé.");
+                    throw new UnsafePathException(Lang.T("Dossier de travail hors du dossier autorisé.", "Working folder outside the allowed folder."));
                 }
 
                 Directory.CreateDirectory(r.WorkDirectory);
@@ -1081,7 +1087,7 @@ namespace PetitOurs.Torry.Engine
             }
             catch (Exception ex)
             {
-                SetError(rt, "Récupération des métadonnées impossible : " + DiskErrors.Describe(ex));
+                SetError(rt, Lang.T("Récupération des métadonnées impossible : ", "Could not fetch metadata: ") + DiskErrors.Describe(ex));
             }
         }
 
@@ -1126,7 +1132,7 @@ namespace PetitOurs.Torry.Engine
             }
 
             rt.Manager = null;
-            string error = "Métadonnées reçues mais illisibles.";
+            string error = Lang.T("Métadonnées reçues mais illisibles.", "Metadata received but unreadable.");
             if (bytes != null && TryApplyMetadata(rt, bytes, out error))
             {
                 _log.Info("Torry: métadonnées reçues pour « " + rt.Record.Name + " » (" + rt.Record.Files.Count + " fichier(s)).");
@@ -1158,7 +1164,7 @@ namespace PetitOurs.Torry.Engine
             var r = rt.Record;
             if (!string.Equals(TorrentInspector.GetInfoHashHex(torrent.InfoHashes), r.InfoHash, StringComparison.Ordinal))
             {
-                error = "Les métadonnées reçues ne correspondent pas au lien magnet.";
+                error = Lang.T("Les métadonnées reçues ne correspondent pas au lien magnet.", "The received metadata does not match the magnet link.");
                 return false;
             }
 
@@ -1168,7 +1174,7 @@ namespace PetitOurs.Torry.Engine
             }
             catch (Exception ex)
             {
-                error = "Enregistrement des métadonnées impossible : " + DiskErrors.Describe(ex);
+                error = Lang.T("Enregistrement des métadonnées impossible : ", "Could not save metadata: ") + DiskErrors.Describe(ex);
                 return false;
             }
 
@@ -1245,7 +1251,7 @@ namespace PetitOurs.Torry.Engine
             }
             catch (Exception ex)
             {
-                SetError(rt, "Reprise impossible : " + DiskErrors.Describe(ex));
+                SetError(rt, Lang.T("Reprise impossible : ", "Could not resume: ") + DiskErrors.Describe(ex));
             }
         }
 
@@ -1261,7 +1267,7 @@ namespace PetitOurs.Torry.Engine
                     var free = FileManager.GetAvailableFreeSpace(r.WorkDirectory != null && Directory.Exists(r.WorkDirectory) ? r.WorkDirectory : _files.IncompleteRoot);
                     if (free.HasValue && free.Value < remaining + (64L * 1024 * 1024))
                     {
-                        SetError(rt, "Espace disque insuffisant : " + FormatBytes(remaining) + " nécessaires, " + FormatBytes(free.Value) + " disponibles.");
+                        SetError(rt, Lang.T("Espace disque insuffisant : " + FormatBytes(remaining) + " nécessaires, " + FormatBytes(free.Value) + " disponibles.", "Not enough disk space: " + FormatBytes(remaining) + " needed, " + FormatBytes(free.Value) + " available."));
                         return;
                     }
                 }
@@ -1298,7 +1304,7 @@ namespace PetitOurs.Torry.Engine
             var r = rt.Record;
             if (rt.Torrent == null)
             {
-                var bytes = _store.LoadTorrent(r.Id) ?? throw new TorryUserException("Métadonnées du torrent introuvables.");
+                var bytes = _store.LoadTorrent(r.Id) ?? throw new TorryUserException(Lang.T("Métadonnées du torrent introuvables.", "Torrent metadata not found."));
                 rt.Torrent = TorrentInspector.LoadAndValidate(bytes);
             }
 
@@ -1310,7 +1316,7 @@ namespace PetitOurs.Torry.Engine
 
             if (!PathGuard.IsInside(r.IncompleteRoot, r.WorkDirectory))
             {
-                throw new UnsafePathException("Dossier de travail hors du dossier autorisé.");
+                throw new UnsafePathException(Lang.T("Dossier de travail hors du dossier autorisé.", "Working folder outside the allowed folder."));
             }
 
             // Chaque fichier doit atterrir dans le dossier de travail (double contrôle après MonoTorrent).
@@ -1329,7 +1335,7 @@ namespace PetitOurs.Torry.Engine
                     var file = manager.Files[i];
                     if (!PathGuard.IsInside(r.WorkDirectory, file.FullPath))
                     {
-                        throw new UnsafePathException("Chemin de fichier refusé (sortie du dossier autorisé).");
+                        throw new UnsafePathException(Lang.T("Chemin de fichier refusé (sortie du dossier autorisé).", "File path rejected (outside the allowed folder)."));
                     }
 
                     await manager.SetFilePriorityAsync(file, entry.Selected ? Priority.Normal : Priority.DoNotDownload).ConfigureAwait(false);
@@ -1340,7 +1346,7 @@ namespace PetitOurs.Torry.Engine
                         if (string.IsNullOrEmpty(r.FinalDirectory) || !PathGuard.IsInside(r.CompletedRoot, r.FinalDirectory)
                             || !PathGuard.IsInside(r.FinalDirectory, entry.FinalPath))
                         {
-                            throw new UnsafePathException("Fichier final hors du dossier autorisé.");
+                            throw new UnsafePathException(Lang.T("Fichier final hors du dossier autorisé.", "Final file outside the allowed folder."));
                         }
 
                         if (file.FullPath != entry.FinalPath)
@@ -1458,7 +1464,7 @@ namespace PetitOurs.Torry.Engine
                 {
                     if (!PathGuard.IsInside(r.CompletedRoot, r.FinalDirectory))
                     {
-                        throw new UnsafePathException("Dossier final hors du dossier autorisé.");
+                        throw new UnsafePathException(Lang.T("Dossier final hors du dossier autorisé.", "Final folder outside the allowed folder."));
                     }
 
                     Directory.CreateDirectory(r.FinalDirectory);
@@ -1499,7 +1505,7 @@ namespace PetitOurs.Torry.Engine
                     }
                     catch (Exception ex)
                     {
-                        r.LibraryNote = "Actualisation de la bibliothèque impossible : " + DiskErrors.SafeMessage(ex.Message);
+                        r.LibraryNote = Lang.T("Actualisation de la bibliothèque impossible : ", "Could not refresh the library: ") + DiskErrors.SafeMessage(ex.Message);
                     }
                 }
 
@@ -1515,7 +1521,7 @@ namespace PetitOurs.Torry.Engine
             }
             catch (Exception ex)
             {
-                SetError(rt, "Finalisation impossible : " + DiskErrors.Describe(ex));
+                SetError(rt, Lang.T("Finalisation impossible : ", "Could not finalize: ") + DiskErrors.Describe(ex));
                 r.ResumeState = TaskState.Finalizing;
             }
 
@@ -1617,7 +1623,7 @@ namespace PetitOurs.Torry.Engine
         {
             if (!_started || _engine == null)
             {
-                throw new TorryUserException("Le moteur Torry n'est pas démarré.");
+                throw new TorryUserException(Lang.T("Le moteur Torry n'est pas démarré.", "The Torry engine is not started."));
             }
 
             if (_startupError != null)
@@ -1630,29 +1636,29 @@ namespace PetitOurs.Torry.Engine
         {
             if (_tasks.Any(t => string.Equals(t.Record.InfoHash, hash, StringComparison.Ordinal)))
             {
-                throw new TorryUserException("Ce torrent est déjà dans la liste.");
+                throw new TorryUserException(Lang.T("Ce torrent est déjà dans la liste.", "This torrent is already in the list."));
             }
         }
 
         private TaskRuntime Find(string id)
         {
             var rt = _tasks.FirstOrDefault(t => string.Equals(t.Record.Id, id, StringComparison.Ordinal));
-            return rt ?? throw new TorryUserException("Tâche introuvable.");
+            return rt ?? throw new TorryUserException(Lang.T("Tâche introuvable.", "Task not found."));
         }
 
         private void CheckFolders()
         {
-            _warnings.RemoveAll(w => w.StartsWith("Dossier", StringComparison.Ordinal));
+            _folderWarnings.Clear();
             var a = FileManager.CheckWritable(_files.IncompleteRoot);
             if (a != null)
             {
-                _warnings.Add("Dossier « en cours » : " + a);
+                _folderWarnings.Add(Lang.T("Dossier « en cours » : ", "“Incomplete” folder: ") + a);
             }
 
             var b = FileManager.CheckWritable(_files.CompletedRoot);
             if (b != null)
             {
-                _warnings.Add("Dossier « terminés » : " + b);
+                _folderWarnings.Add(Lang.T("Dossier « terminés » : ", "“Completed” folder: ") + b);
             }
         }
 
@@ -1723,9 +1729,10 @@ namespace PetitOurs.Torry.Engine
             }
 
             status.Engine.Warnings.AddRange(_warnings);
+            status.Engine.Warnings.AddRange(_folderWarnings);
             if (_files != null && !status.Engine.CompletedInLibrary && !(_library is NullLibraryNotifier))
             {
-                status.Engine.Warnings.Add("Aucune bibliothèque Emby ne contient le dossier des téléchargements terminés : les vidéos n'apparaîtront pas automatiquement.");
+                status.Engine.Warnings.Add(Lang.T("Aucune bibliothèque Emby ne contient le dossier des téléchargements terminés : les vidéos n'apparaîtront pas automatiquement.", "No Emby library contains the completed downloads folder: videos will not appear automatically."));
             }
 
             foreach (var root in GetBrowseRoots())
@@ -1806,7 +1813,28 @@ namespace PetitOurs.Torry.Engine
             return view;
         }
 
-        private string Label(TaskRecord r)
+        private static string Label(TaskRecord r) => Lang.Current == Lang.English ? EnglishLabel(r.State) : FrenchLabel(r);
+
+        private static string EnglishLabel(TaskState state)
+        {
+            switch (state)
+            {
+                case TaskState.FetchingMetadata: return "Fetching metadata";
+                case TaskState.AwaitingSelection: return "Choose files";
+                case TaskState.Queued: return "Queued";
+                case TaskState.Checking: return "Checking";
+                case TaskState.Downloading: return "Downloading";
+                case TaskState.Paused: return "Paused";
+                case TaskState.Finalizing: return "Finalizing";
+                case TaskState.Seeding: return "Available · seeding";
+                case TaskState.Completed: return "Available";
+                case TaskState.Cancelled: return "Cancelled";
+                case TaskState.Error: return "Error";
+                default: return state.ToString();
+            }
+        }
+
+        private static string FrenchLabel(TaskRecord r)
         {
             switch (r.State)
             {
@@ -1827,7 +1855,8 @@ namespace PetitOurs.Torry.Engine
 
         private static string FormatBytes(long bytes)
         {
-            string[] units = { "o", "Kio", "Mio", "Gio", "Tio" };
+            var english = Lang.Current == Lang.English;
+            string[] units = english ? new[] { "B", "KiB", "MiB", "GiB", "TiB" } : new[] { "o", "Kio", "Mio", "Gio", "Tio" };
             double value = bytes;
             var unit = 0;
             while (value >= 1024 && unit < units.Length - 1)
@@ -1836,7 +1865,7 @@ namespace PetitOurs.Torry.Engine
                 unit++;
             }
 
-            return value.ToString(unit == 0 ? "0" : "0.0", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")) + " " + units[unit];
+            return value.ToString(unit == 0 ? "0" : "0.0", System.Globalization.CultureInfo.GetCultureInfo(english ? "en-US" : "fr-FR")) + " " + units[unit];
         }
 
         private sealed class TaskRuntime

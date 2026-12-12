@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Net.Sockets;
+using PetitOurs.Torry.Core;
 
 namespace PetitOurs.Torry.Files
 {
@@ -43,12 +44,12 @@ namespace PetitOurs.Torry.Files
         {
             if (ex == null)
             {
-                return "Erreur inconnue.";
+                return Lang.T("Erreur inconnue.", "Unknown error.");
             }
 
             if (IsDiskFull(ex))
             {
-                return "Disque plein : libérez de l'espace puis reprenez le téléchargement.";
+                return Lang.T("Disque plein : libérez de l'espace puis reprenez le téléchargement.", "Disk full: free up some space, then resume the download.");
             }
 
             for (var e = ex; e != null; e = e.InnerException)
@@ -58,23 +59,23 @@ namespace PetitOurs.Torry.Files
                     case UnsafePathException unsafePath:
                         return unsafePath.Message;
                     case UnauthorizedAccessException _:
-                        return "Permissions insuffisantes : le processus Emby ne peut pas écrire dans le dossier de téléchargement.";
+                        return Lang.T("Permissions insuffisantes : le processus Emby ne peut pas écrire dans le dossier de téléchargement.", "Insufficient permissions: the Emby process cannot write to the download folder.");
                     case IOException io when ((io.HResult & 0xFFFF) == EROFS || (io.Message ?? string.Empty).IndexOf("Read-only file system", StringComparison.OrdinalIgnoreCase) >= 0):
-                        return "Système de fichiers en lecture seule : vérifiez le montage du volume Docker.";
+                        return Lang.T("Système de fichiers en lecture seule : vérifiez le montage du volume Docker.", "Read-only file system: check how the Docker volume is mounted.");
                     case PathTooLongException _:
-                        return "Chemin de fichier trop long pour le système de fichiers.";
+                        return Lang.T("Chemin de fichier trop long pour le système de fichiers.", "File path too long for the file system.");
                     case DirectoryNotFoundException _:
-                        return "Dossier introuvable : vérifiez que le volume Docker est bien monté.";
+                        return Lang.T("Dossier introuvable : vérifiez que le volume Docker est bien monté.", "Folder not found: check that the Docker volume is mounted.");
                     case SocketException socket when socket.SocketErrorCode == SocketError.AddressAlreadyInUse:
-                        return "Le port BitTorrent est déjà utilisé par un autre programme.";
+                        return Lang.T("Le port BitTorrent est déjà utilisé par un autre programme.", "The BitTorrent port is already in use by another program.");
                     case SocketException _:
-                        return "Erreur réseau : " + ((SocketException)e).SocketErrorCode + ".";
+                        return Lang.T("Erreur réseau : " + ((SocketException)e).SocketErrorCode + ".", "Network error: " + ((SocketException)e).SocketErrorCode + ".");
                 }
             }
 
             if (ex is IOException)
             {
-                return "Erreur d'entrée/sortie disque : " + SafeMessage(ex.Message);
+                return Lang.T("Erreur d'entrée/sortie disque : ", "Disk I/O error: ") + SafeMessage(ex.Message);
             }
 
             return SafeMessage(ex.Message);
@@ -85,10 +86,10 @@ namespace PetitOurs.Torry.Files
         {
             if (string.IsNullOrEmpty(message))
             {
-                return "Erreur inconnue.";
+                return Lang.T("Erreur inconnue.", "Unknown error.");
             }
 
-            var redacted = System.Text.RegularExpressions.Regex.Replace(message, @"(?i)\b(https?|udp|wss?|magnet):[^\s'""]+", "[adresse masquée]");
+            var redacted = System.Text.RegularExpressions.Regex.Replace(message, @"(?i)\b(https?|udp|wss?|magnet):[^\s'""]+", Lang.T("[adresse masquée]", "[address hidden]"));
             return redacted.Length > 300 ? redacted.Substring(0, 300) + "…" : redacted;
         }
     }

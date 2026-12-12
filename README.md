@@ -31,7 +31,8 @@ qBittorrent, ni Radarr ou Sonarr, ni service de débridage).
   ratio.
 - Pause, reprise, annulation (fichiers conservés), arrêt du partage.
 - Suppression d'une tâche en **conservant ses fichiers par défaut**. Effacer aussi les fichiers demande une
-  confirmation explicite : case à cocher, saisie de « SUPPRIMER », puis vérification côté serveur.
+  confirmation explicite : case à cocher, saisie de « SUPPRIMER » (« DELETE » en anglais), puis vérification
+  côté serveur.
 - Réglages : dossiers « en cours » et « terminés », port BitTorrent, DHT, limites de débit, téléchargements
   simultanés, connexions maximales.
 - Partage après téléchargement, arrêté à un ratio et/ou après une durée cumulée.
@@ -45,6 +46,11 @@ qBittorrent, ni Radarr ou Sonarr, ni service de débridage).
 - **Onglet « Fichiers »** : mini explorateur pour parcourir, déplacer, renommer, créer des dossiers et
   supprimer (avec **corbeille** restaurable) dans les téléchargements terminés et les destinations, y compris
   plusieurs éléments à la fois.
+- **Interface en français ou en anglais.** Par défaut (réglage « Automatique »), Torry suit la langue
+  d'affichage choisie dans Emby : français si elle est française, anglais sinon. Le réglage **Réglages › Langue**
+  permet d'imposer le français ou l'anglais. Les messages du serveur (erreurs, états des tâches, résultats des
+  déplacements) suivent la même langue. *English interface available: Settings › Language, or automatic
+  detection from the Emby display language.*
 
 ## Dossiers de destination et onglet « Fichiers »
 
@@ -245,7 +251,7 @@ docker exec "$CONTAINER" grep -i "torry" /config/logs/embyserver.txt | tail -3
 Vous devez voir :
 
 ```
-Info App: Loading PetitOurs.Torry, Version=0.4.2.0 ... from /config/plugins/PetitOurs.Torry.dll
+Info App: Loading PetitOurs.Torry, Version=0.5.0.0 ... from /config/plugins/PetitOurs.Torry.dll
 Info Torry: Torry démarré : 0 tâche(s), port BitTorrent 6881.
 ```
 

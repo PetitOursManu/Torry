@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using PetitOurs.Torry.Core;
 using PetitOurs.Torry.Persistence;
 
 namespace PetitOurs.Torry.Files
@@ -29,7 +30,7 @@ namespace PetitOurs.Torry.Files
         {
             if (!IsValidTaskId(taskId))
             {
-                throw new UnsafePathException("Identifiant de tâche invalide.");
+                throw new UnsafePathException(Lang.T("Identifiant de tâche invalide.", "Invalid task identifier."));
             }
 
             return Path.Combine(PathGuard.NormalizeDirectory(incompleteRoot), taskId);
@@ -112,7 +113,7 @@ namespace PetitOurs.Torry.Files
                 }
                 else
                 {
-                    report.Skipped.Add("dossier de travail hors du dossier autorisé");
+                    report.Skipped.Add(Lang.T("dossier de travail hors du dossier autorisé", "working folder outside the allowed folder"));
                 }
             }
 
@@ -124,7 +125,7 @@ namespace PetitOurs.Torry.Files
             {
                 if (!finalDirectoryAllowed || !PathGuard.IsInside(record.FinalDirectory, entry.FinalPath))
                 {
-                    report.Skipped.Add("fichier hors du dossier autorisé");
+                    report.Skipped.Add(Lang.T("fichier hors du dossier autorisé", "file outside the allowed folder"));
                     continue;
                 }
 

@@ -134,7 +134,7 @@ namespace PetitOurs.Torry.Engine
                     Name = r.Name,
                     IsDirectory = r.IsDirectory,
                     RootId = r.RootId,
-                    RootName = root?.Name ?? "(dossier retiré des réglages)",
+                    RootName = root?.Name ?? Lang.T("(dossier retiré des réglages)", "(folder removed from settings)"),
                     OriginalPath = r.OriginalPath,
                     FileCount = r.FileCount,
                     Bytes = r.Bytes,
@@ -167,7 +167,7 @@ namespace PetitOurs.Torry.Engine
         {
             var root = _manager.FindRoot(rootId);
             var plan = FileBrowser.PlanDelete(root, path);
-            var op = NewOperation("trash", plan.SourceDisplay, "Corbeille");
+            var op = NewOperation("trash", plan.SourceDisplay, Lang.T("Corbeille", "Trash"));
             _ = Task.Run(() => RunExclusiveAsync(op, async () =>
             {
                 var id = Guid.NewGuid().ToString("N");
@@ -206,7 +206,7 @@ namespace PetitOurs.Torry.Engine
 
                 var refreshed = TryRefresh(Path.GetDirectoryName(plan.Source));
                 _log.Info("Torry: mis à la corbeille : " + plan.SourceDisplay);
-                return "Mis à la corbeille." + (refreshed ? " Bibliothèque actualisée." : string.Empty) + (note == null ? string.Empty : " " + note);
+                return Lang.T("Mis à la corbeille.", "Moved to trash.") + (refreshed ? LibraryRefreshed() : string.Empty) + (note == null ? string.Empty : " " + note);
             }));
             return Copy(op);
         }
@@ -216,7 +216,7 @@ namespace PetitOurs.Torry.Engine
         {
             var record = FindTrash(id);
             var root = _manager.GetBrowseRoots().FirstOrDefault(r => r.Id == record.RootId && string.Equals(r.Path, record.RootPath, StringComparison.Ordinal))
-                ?? throw new FileOperationException("Le dossier d'origine n'est plus configuré dans Torry : restauration impossible.");
+                ?? throw new FileOperationException(Lang.T("Le dossier d'origine n'est plus configuré dans Torry : restauration impossible.", "The original folder is no longer configured in Torry: cannot restore."));
             var op = NewOperation("restore", record.Name, FileBrowser.Display(root, PathGuard.CombineInside(root.Path, record.OriginalPath)));
             _ = Task.Run(() => RunExclusiveAsync(op, () =>
             {
@@ -246,7 +246,7 @@ namespace PetitOurs.Torry.Engine
                 var refreshed = TryRefresh(target);
                 Update(op, o => o.Target = FileBrowser.Display(root, target));
                 _log.Info("Torry: restauré depuis la corbeille : " + FileBrowser.Display(root, target));
-                return Task.FromResult("Restauré." + (refreshed ? " Bibliothèque actualisée." : string.Empty));
+                return Task.FromResult(Lang.T("Restauré.", "Restored.") + (refreshed ? LibraryRefreshed() : string.Empty));
             }));
             return Copy(op);
         }
@@ -256,8 +256,8 @@ namespace PetitOurs.Torry.Engine
         {
             RequireConfirmation(confirmation);
             var record = FindTrash(id);
-            var op = NewOperation("delete", record.Name + " (corbeille)", "Suppression définitive");
-            _ = Task.Run(() => RunExclusiveAsync(op, () => Task.FromResult("Supprimé (" + Purge(record) + " fichier(s)).")));
+            var op = NewOperation("delete", record.Name + Lang.T(" (corbeille)", " (trash)"), Lang.T("Suppression définitive", "Permanent deletion"));
+            _ = Task.Run(() => RunExclusiveAsync(op, () => Task.FromResult(Deleted(Purge(record)))));
             return Copy(op);
         }
 
@@ -265,7 +265,7 @@ namespace PetitOurs.Torry.Engine
         public MoveOperationView StartEmptyTrash(string confirmation)
         {
             RequireConfirmation(confirmation);
-            var op = NewOperation("delete", "Corbeille", "Vidage de la corbeille");
+            var op = NewOperation("delete", Lang.T("Corbeille", "Trash"), Lang.T("Vidage de la corbeille", "Emptying the trash"));
             _ = Task.Run(() => RunExclusiveAsync(op, () =>
             {
                 List<TrashRecord> all;
@@ -275,7 +275,7 @@ namespace PetitOurs.Torry.Engine
                 }
 
                 var files = all.Sum(Purge);
-                return Task.FromResult("Corbeille vidée (" + all.Count + " élément(s), " + files + " fichier(s)).");
+                return Task.FromResult(Lang.T("Corbeille vidée (" + all.Count + " élément(s), " + files + " fichier(s)).", "Trash emptied (" + all.Count + " item(s), " + files + " file(s))."));
             }));
             return Copy(op);
         }
@@ -340,17 +340,15 @@ namespace PetitOurs.Torry.Engine
         {
             lock (_trashLock)
             {
-                return LoadTrash().FirstOrDefault(r => r.Id == id) ?? throw new FileOperationException("Élément introuvable dans la corbeille.");
+                return LoadTrash().FirstOrDefault(r => r.Id == id) ?? throw new FileOperationException(Lang.T("Élément introuvable dans la corbeille.", "Item not found in the trash."));
             }
         }
 
-        private static void RequireConfirmation(string confirmation)
-        {
-            if (!string.Equals((confirmation ?? string.Empty).Trim(), FileBrowser.DeleteConfirmation, StringComparison.Ordinal))
-            {
-                throw new FileOperationException("Confirmation explicite requise : saisissez « " + FileBrowser.DeleteConfirmation + " ».");
-            }
-        }
+        private static void RequireConfirmation(string confirmation) => FileBrowser.RequireDeleteConfirmation(confirmation);
+
+        private static string LibraryRefreshed() => Lang.T(" Bibliothèque actualisée.", " Library refreshed.");
+
+        private static string Deleted(int count) => Lang.T("Supprimé (" + count + " fichier(s)).", "Deleted (" + count + " file(s)).");
 
         private bool TryRefresh(string directory)
         {
@@ -478,10 +476,7 @@ namespace PetitOurs.Torry.Engine
         /// </summary>
         public MoveOperationView StartDelete(string rootId, string path, string confirmation)
         {
-            if (!string.Equals((confirmation ?? string.Empty).Trim(), FileBrowser.DeleteConfirmation, StringComparison.Ordinal))
-            {
-                throw new FileOperationException("Confirmation explicite requise : saisissez « " + FileBrowser.DeleteConfirmation + " ».");
-            }
+            RequireConfirmation(confirmation);
 
             var plan = FileBrowser.PlanDelete(_manager.FindRoot(rootId), path);
             var op = new MoveOperationView
@@ -490,7 +485,7 @@ namespace PetitOurs.Torry.Engine
                 Kind = "delete",
                 State = "Pending",
                 Source = plan.SourceDisplay,
-                Target = "Suppression définitive",
+                Target = Lang.T("Suppression définitive", "Permanent deletion"),
                 StartedUtc = DateTime.UtcNow
             };
 
@@ -519,7 +514,7 @@ namespace PetitOurs.Torry.Engine
                     _log.Warn("Torry: actualisation après suppression : " + DiskErrors.SafeMessage(ex.Message));
                 }
 
-                var message = "Supprimé (" + count + " fichier(s))." + (refreshed ? " Bibliothèque actualisée." : string.Empty)
+                var message = Deleted(count) + (refreshed ? LibraryRefreshed() : string.Empty)
                     + (note == null ? string.Empty : " " + note);
                 Update(op, o =>
                 {
@@ -535,7 +530,7 @@ namespace PetitOurs.Torry.Engine
                 Update(op, o =>
                 {
                     o.State = "Error";
-                    o.Message = message + " Une partie des fichiers a pu être supprimée.";
+                    o.Message = message + Lang.T(" Une partie des fichiers a pu être supprimée.", " Some of the files may have been deleted.");
                     o.FinishedUtc = DateTime.UtcNow;
                 });
                 _log.Warn("Torry: suppression impossible (" + op.Source + ") : " + message);
@@ -609,8 +604,10 @@ namespace PetitOurs.Torry.Engine
                     }
                 }
 
-                var message = (copied ? "Déplacé (copie entre volumes puis suppression de l'original)." : "Déplacé.")
-                    + (refreshed.Count > 0 ? " Bibliothèque actualisée." : string.Empty)
+                var message = (copied
+                        ? Lang.T("Déplacé (copie entre volumes puis suppression de l'original).", "Moved (copied across volumes, then the original was deleted).")
+                        : Lang.T("Déplacé.", "Moved."))
+                    + (refreshed.Count > 0 ? LibraryRefreshed() : string.Empty)
                     + (note == null ? string.Empty : " " + note);
                 Update(op, o =>
                 {

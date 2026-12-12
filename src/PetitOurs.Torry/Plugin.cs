@@ -6,6 +6,7 @@ using MediaBrowser.Common.Plugins;
 using MediaBrowser.Model.Drawing;
 using MediaBrowser.Model.Plugins;
 using MediaBrowser.Model.Serialization;
+using PetitOurs.Torry.Core;
 
 namespace PetitOurs.Torry
 {
@@ -29,7 +30,9 @@ namespace PetitOurs.Torry
 
         public override string Name => "Torry for Emby";
 
-        public override string Description => "Téléchargement BitTorrent intégré au serveur Emby. Extension communautaire indépendante, sans affiliation avec Emby.";
+        public override string Description => Lang.T(
+            "Téléchargement BitTorrent intégré au serveur Emby. Extension communautaire indépendante, sans affiliation avec Emby.",
+            "BitTorrent downloads built into the Emby server. Independent community plugin, not affiliated with Emby.");
 
         public override Guid Id => PluginGuid;
 

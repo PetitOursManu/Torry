@@ -174,6 +174,17 @@
             <!-- Onglet réglages -->
             <section class="torry-panel" data-panel="settings" hidden>
                 <form class="torry-form torry-settings-form" autocomplete="off">
+                    <h3>Langue</h3>
+                    <div class="torry-field" style="max-width:24em;">
+                        <label for="torryLanguage">Langue de l'interface</label>
+                        <select id="torryLanguage" class="torry-input" name="Language">
+                            <option value="auto">Automatique (langue d'Emby)</option>
+                            <option value="fr">Français</option>
+                            <option value="en">English</option>
+                        </select>
+                        <div class="torry-help">En automatique, Torry suit la langue d'affichage choisie dans Emby.</div>
+                    </div>
+
                     <h3>Dossiers</h3>
                     <div class="torry-field">
                         <label for="torryIncomplete">Téléchargements en cours</label>

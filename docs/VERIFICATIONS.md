@@ -109,6 +109,28 @@ Note : cette empreinte est celle de la version vérifiée ce jour-là. La DLL pu
 (licence MIT, indicateur d'écoute du port), son empreinte a donc changé. `./build.sh` affiche celle de la
 version courante.
 
+## 5 decies. Version anglaise (version 0.5.0)
+
+- Client web d'Emby 4.10.2 (`globalize.js`, `apiclient.js`) : la langue d'affichage vient du réglage
+  `appSettings.language()` (sinon de la langue du navigateur), et chaque requête de l'`ApiClient` porte le
+  paramètre `X-Emby-Language`. Torry s'en sert pour la détection automatique.
+- Tests automatisés (113 au total, tous réussis, SDK .NET 8 en conteneur) : correspondance culture → langue
+  (`fr-FR`, `fr_BE` → français ; `en-us`, `de`, `pt-BR` → anglais), normalisation du réglage, messages en
+  anglais (types de contenu, disque plein, validation des réglages), confirmation « SUPPRIMER » ou « DELETE »
+  acceptée et toute autre refusée, réglage conservé dans la configuration du plugin.
+- Dans `lscr.io/linuxserver/emby:4.10.2` :
+
+| Vérification | Résultat |
+|---|---|
+| Réglage « auto », requête avec `X-Emby-Language=fr-fr` | Statut `Language: fr`, avertissements en français ; `DetectedLanguage` = `fr` enregistré dans le XML |
+| Réglage « auto », magnet invalide en `en-us` puis en `fr` | « Invalid magnet link. » puis « Lien magnet invalide. » |
+| Réglage « English », requête en `fr` | Réponses en anglais ; réglage conservé après `docker restart` |
+| Vidage de la corbeille avec « oui » / « DELETE » | 400 « Explicit confirmation required: type “DELETE”. » / 200 |
+| Interface, réglage « English » | Page entièrement en anglais (onglets, réglages, fenêtres, états) |
+| Interface, passage à « Français » puis « Enregistrer » | Bascule immédiate en français, sans recharger la page |
+| Interface, réglage « Automatique » | Page en anglais avec Emby en anglais, en français après passage d'Emby en français |
+| Problème trouvé | Un onglet déjà ouvert peut garder l'ancien script après la mise à jour du plugin (cache du navigateur : l'URL du script porte la version d'Emby, pas celle du plugin) ; un onglet neuf ou un rechargement forcé suffit |
+
 ## 5 nonies. Corbeille (versions 0.4.0 et 0.4.1)
 
 - Code d'Emby 4.10.2 : `CoreResolutionIgnoreRule` ignore sous Linux tout nom commençant par « . », ce qui

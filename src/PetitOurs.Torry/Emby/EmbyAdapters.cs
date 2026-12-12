@@ -76,7 +76,7 @@ namespace PetitOurs.Torry.Emby
                 return new LibraryRefreshResult
                 {
                     Refreshed = false,
-                    Message = "Aucune bibliothèque Emby ne contient le dossier des téléchargements terminés : ajoutez-le à une bibliothèque."
+                    Message = Lang.T("Aucune bibliothèque Emby ne contient le dossier des téléchargements terminés : ajoutez-le à une bibliothèque.", "No Emby library contains the completed downloads folder: add it to a library.")
                 };
             }
 
@@ -98,10 +98,10 @@ namespace PetitOurs.Torry.Emby
             {
                 // Dossier encore inconnu d'Emby (bibliothèque jamais analysée) : analyse complète.
                 _libraryManager.QueueLibraryScan();
-                return new LibraryRefreshResult { Refreshed = true, Message = "Analyse des bibliothèques lancée (" + names + ")." };
+                return new LibraryRefreshResult { Refreshed = true, Message = Lang.T("Analyse des bibliothèques lancée (" + names + ").", "Library scan started (" + names + ").") };
             }
 
-            return new LibraryRefreshResult { Refreshed = true, Message = "Actualisation lancée : " + names + ". Les nouveaux fichiers apparaîtront d'ici quelques instants." };
+            return new LibraryRefreshResult { Refreshed = true, Message = Lang.T("Actualisation lancée : " + names + ". Les nouveaux fichiers apparaîtront d'ici quelques instants.", "Refresh started: " + names + ". New files will appear shortly.") };
         }
 
         private BaseItem FindNearestItem(string directory, string libraryLocation)
@@ -136,7 +136,7 @@ namespace PetitOurs.Torry.Emby
         public void AddLibraryLocation(string libraryName, string path)
         {
             var info = _libraryManager.GetVirtualFolders().FirstOrDefault(f => string.Equals(f.Name, libraryName, StringComparison.Ordinal))
-                ?? throw new InvalidOperationException("Bibliothèque « " + libraryName + " » introuvable.");
+                ?? throw new InvalidOperationException(Lang.T("Bibliothèque « " + libraryName + " » introuvable.", "Library “" + libraryName + "” not found."));
 
             CollectionFolder folder = null;
             if (long.TryParse(info.ItemId, out var internalId))
@@ -151,7 +151,7 @@ namespace PetitOurs.Torry.Emby
 
             if (folder == null)
             {
-                throw new InvalidOperationException("Bibliothèque « " + libraryName + " » introuvable.");
+                throw new InvalidOperationException(Lang.T("Bibliothèque « " + libraryName + " » introuvable.", "Library “" + libraryName + "” not found."));
             }
 
             _libraryManager.AddMediaPaths(folder, new[] { new MediaPathInfo { Path = path } }, false);
@@ -173,11 +173,11 @@ namespace PetitOurs.Torry.Emby
 
             if (libraries.Count == 0)
             {
-                return "Aucune bibliothèque Emby ne contient ce dossier : ajoutez le dossier des téléchargements terminés à une bibliothèque.";
+                return Lang.T("Aucune bibliothèque Emby ne contient ce dossier : ajoutez le dossier des téléchargements terminés à une bibliothèque.", "No Emby library contains this folder: add the completed downloads folder to a library.");
             }
 
             _libraryMonitor.ReportFileSystemChanged(directory);
-            return "Actualisation demandée : " + string.Join(", ", libraries) + ".";
+            return Lang.T("Actualisation demandée : " + string.Join(", ", libraries) + ".", "Refresh requested: " + string.Join(", ", libraries) + ".");
         }
     }
 }

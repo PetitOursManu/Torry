@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using PetitOurs.Torry.Core;
 
 namespace PetitOurs.Torry.Files
 {
@@ -32,7 +33,7 @@ namespace PetitOurs.Torry.Files
         {
             if (string.IsNullOrWhiteSpace(path))
             {
-                throw new ArgumentException("Chemin vide.");
+                throw new ArgumentException(Lang.T("Chemin vide.", "Empty path."));
             }
 
             var full = Path.GetFullPath(path);
@@ -82,20 +83,20 @@ namespace PetitOurs.Torry.Files
             reason = null;
             if (string.IsNullOrEmpty(relativePath))
             {
-                reason = "chemin vide";
+                reason = Lang.T("chemin vide", "empty path");
                 return false;
             }
 
             if (relativePath.IndexOf('\0') >= 0)
             {
-                reason = "caractère nul";
+                reason = Lang.T("caractère nul", "null character");
                 return false;
             }
 
             if (Path.IsPathRooted(relativePath) || relativePath.StartsWith("/", StringComparison.Ordinal) || relativePath.StartsWith("\\", StringComparison.Ordinal)
                 || (relativePath.Length >= 2 && relativePath[1] == ':'))
             {
-                reason = "chemin absolu";
+                reason = Lang.T("chemin absolu", "absolute path");
                 return false;
             }
 
@@ -104,25 +105,25 @@ namespace PetitOurs.Torry.Files
             {
                 if (component.Length == 0)
                 {
-                    reason = "composant vide";
+                    reason = Lang.T("composant vide", "empty component");
                     return false;
                 }
 
                 if (component == "." || component == "..")
                 {
-                    reason = "remontée de dossier (..)";
+                    reason = Lang.T("remontée de dossier (..)", "parent folder reference (..)");
                     return false;
                 }
 
                 if (component.Trim().Length == 0 || component.Trim('.', ' ').Length == 0)
                 {
-                    reason = "nom composé uniquement de points ou d'espaces";
+                    reason = Lang.T("nom composé uniquement de points ou d'espaces", "name made only of dots or spaces");
                     return false;
                 }
 
                 if (component.Any(char.IsControl))
                 {
-                    reason = "caractère de contrôle";
+                    reason = Lang.T("caractère de contrôle", "control character");
                     return false;
                 }
 
@@ -131,14 +132,14 @@ namespace PetitOurs.Torry.Files
                     // Sous Windows, « : » désigne un lecteur ou un flux alternatif et certains noms sont réservés.
                     if (component.IndexOf(':') >= 0 || ReservedNames.Contains(component.Split('.')[0]))
                     {
-                        reason = "nom interdit sous Windows";
+                        reason = Lang.T("nom interdit sous Windows", "name not allowed on Windows");
                         return false;
                     }
                 }
 
                 if (Encoding.UTF8.GetByteCount(component) > 255)
                 {
-                    reason = "nom de fichier trop long";
+                    reason = Lang.T("nom de fichier trop long", "file name too long");
                     return false;
                 }
             }
@@ -153,14 +154,14 @@ namespace PetitOurs.Torry.Files
         {
             if (!TryValidateRelativePath(relativePath, out var reason))
             {
-                throw new UnsafePathException("Chemin refusé (" + reason + ").");
+                throw new UnsafePathException(Lang.T("Chemin refusé (" + reason + ").", "Path rejected (" + reason + ")."));
             }
 
             var normalized = relativePath.Replace('\\', Path.DirectorySeparatorChar).Replace('/', Path.DirectorySeparatorChar);
             var combined = Path.GetFullPath(Path.Combine(NormalizeDirectory(root), normalized));
             if (!IsInside(root, combined))
             {
-                throw new UnsafePathException("Chemin refusé (sortie du dossier autorisé).");
+                throw new UnsafePathException(Lang.T("Chemin refusé (sortie du dossier autorisé).", "Path rejected (outside the allowed folder)."));
             }
 
             return combined;
@@ -205,14 +206,14 @@ namespace PetitOurs.Torry.Files
                 {
                     if (!IsInside(parent, candidate))
                     {
-                        throw new UnsafePathException("Nom de dossier refusé.");
+                        throw new UnsafePathException(Lang.T("Nom de dossier refusé.", "Folder name rejected."));
                     }
 
                     return candidate;
                 }
             }
 
-            throw new IOException("Impossible de trouver un nom de dossier libre pour « " + folderName + " ».");
+            throw new IOException(Lang.T("Impossible de trouver un nom de dossier libre pour « " + folderName + " ».", "Could not find a free folder name for “" + folderName + "”."));
         }
 
         /// <summary>Renvoie un chemin de fichier libre : "film.mkv", puis "film (2).mkv"…</summary>
@@ -235,7 +236,7 @@ namespace PetitOurs.Torry.Files
                 }
             }
 
-            throw new IOException("Impossible de trouver un nom de fichier libre.");
+            throw new IOException(Lang.T("Impossible de trouver un nom de fichier libre.", "Could not find a free file name."));
         }
 
         /// <summary>
@@ -248,12 +249,12 @@ namespace PetitOurs.Torry.Files
             var errors = new List<string>();
             if (string.IsNullOrWhiteSpace(incomplete) || !Path.IsPathFullyQualified(incomplete))
             {
-                errors.Add("Le dossier des téléchargements en cours doit être un chemin absolu.");
+                errors.Add(Lang.T("Le dossier des téléchargements en cours doit être un chemin absolu.", "The incomplete downloads folder must be an absolute path."));
             }
 
             if (string.IsNullOrWhiteSpace(completed) || !Path.IsPathFullyQualified(completed))
             {
-                errors.Add("Le dossier des téléchargements terminés doit être un chemin absolu.");
+                errors.Add(Lang.T("Le dossier des téléchargements terminés doit être un chemin absolu.", "The completed downloads folder must be an absolute path."));
             }
 
             if (errors.Count > 0)
@@ -265,20 +266,20 @@ namespace PetitOurs.Torry.Files
             var b = NormalizeDirectory(completed);
             if (string.Equals(a, b, PathComparison))
             {
-                errors.Add("Les dossiers « en cours » et « terminés » doivent être différents.");
+                errors.Add(Lang.T("Les dossiers « en cours » et « terminés » doivent être différents.", "The “incomplete” and “completed” folders must be different."));
             }
             else if (IsInside(b, a))
             {
-                errors.Add("Le dossier « en cours » ne doit pas être placé dans le dossier « terminés » (les fichiers incomplets seraient visibles dans la bibliothèque).");
+                errors.Add(Lang.T("Le dossier « en cours » ne doit pas être placé dans le dossier « terminés » (les fichiers incomplets seraient visibles dans la bibliothèque).", "The “incomplete” folder must not be inside the “completed” folder (incomplete files would show up in the library)."));
             }
             else if (IsInside(a, b))
             {
-                errors.Add("Le dossier « terminés » ne doit pas être placé dans le dossier « en cours ».");
+                errors.Add(Lang.T("Le dossier « terminés » ne doit pas être placé dans le dossier « en cours ».", "The “completed” folder must not be inside the “incomplete” folder."));
             }
 
             if (Path.GetPathRoot(a) == a || Path.GetPathRoot(b) == b)
             {
-                errors.Add("La racine du système de fichiers ne peut pas être utilisée comme dossier de téléchargement.");
+                errors.Add(Lang.T("La racine du système de fichiers ne peut pas être utilisée comme dossier de téléchargement.", "The file system root cannot be used as a download folder."));
             }
 
             return errors;

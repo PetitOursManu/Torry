@@ -250,6 +250,9 @@ namespace PetitOurs.Torry.Api
 
         public int TrashRetentionDays { get; set; }
 
+        /// <summary>Langue de l'interface : « auto », « fr » ou « en ».</summary>
+        public string Language { get; set; }
+
         /// <summary>Destinations au format JSON : [{"Id","Name","ContentType","Path"}].</summary>
         public string DestinationsJson { get; set; }
     }
@@ -268,7 +271,16 @@ namespace PetitOurs.Torry.Api
         public object Get(GetTorryStatus request)
         {
             AssertAdministrator();
-            return Manager().GetStatus();
+            var status = Manager().GetStatus();
+            // Copie superficielle : l'instantané du moteur est partagé entre les requêtes.
+            return new StatusView
+            {
+                Engine = status.Engine,
+                Tasks = status.Tasks,
+                Roots = status.Roots,
+                Language = Lang.Current,
+                LanguageSetting = Lang.Setting
+            };
         }
 
         public Task<object> Post(AddTorryMagnet request) => Run(m => m.AddMagnetAsync(request.Magnet));
@@ -289,14 +301,14 @@ namespace PetitOurs.Torry.Api
 
                     if (base64.Length > (TorrentInspector.MaxTorrentFileBytes / 3 * 4) + 8)
                     {
-                        throw new TorryUserException("Fichier .torrent trop volumineux (10 Mio maximum).");
+                        throw new TorryUserException(Lang.T("Fichier .torrent trop volumineux (10 Mio maximum).", "The .torrent file is too large (10 MiB maximum)."));
                     }
 
                     data = Convert.FromBase64String(base64);
                 }
                 catch (FormatException)
                 {
-                    throw new TorryUserException("Contenu du fichier .torrent illisible.");
+                    throw new TorryUserException(Lang.T("Contenu du fichier .torrent illisible.", "Unreadable .torrent file content."));
                 }
 
                 return m.AddTorrentFileAsync(data);
@@ -314,7 +326,7 @@ namespace PetitOurs.Torry.Api
                 {
                     if (!int.TryParse(part.Trim(), out var index))
                     {
-                        throw new TorryUserException("Sélection de fichiers invalide.");
+                        throw new TorryUserException(Lang.T("Sélection de fichiers invalide.", "Invalid file selection."));
                     }
 
                     indices.Add(index);
@@ -407,6 +419,7 @@ namespace PetitOurs.Torry.Api
                 AutoStartAfterMetadata = request.AutoStartAfterMetadata,
                 RefreshLibraryOnComplete = request.RefreshLibraryOnComplete,
                 TrashRetentionDays = request.TrashRetentionDays,
+                Language = Lang.NormalizeSetting(request.Language),
                 Destinations = ParseDestinations(request.DestinationsJson)
             };
 
@@ -427,6 +440,7 @@ namespace PetitOurs.Torry.Api
         {
             var plugin = Plugin.Instance;
             plugin.Configuration.CopyFrom(options);
+            Lang.Configure(options.Language);
             try
             {
                 plugin.SaveConfiguration();
@@ -434,8 +448,11 @@ namespace PetitOurs.Torry.Api
             catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException)
             {
                 // Cas typique : /config/plugins créé par Docker (propriétaire root) lors du montage de la DLL.
-                throw new ArgumentException("Réglages appliqués jusqu'au prochain redémarrage, mais impossible de les enregistrer : "
-                    + DiskErrors.Describe(ex) + " Vérifiez que le dossier /config/plugins appartient à l'utilisateur d'Emby (chown 1000:1000).");
+                throw new ArgumentException(Lang.T(
+                    "Réglages appliqués jusqu'au prochain redémarrage, mais impossible de les enregistrer : "
+                    + DiskErrors.Describe(ex) + " Vérifiez que le dossier /config/plugins appartient à l'utilisateur d'Emby (chown 1000:1000).",
+                    "Settings applied until the next restart, but they could not be saved: "
+                    + DiskErrors.Describe(ex) + " Check that the /config/plugins folder belongs to the Emby user (chown 1000:1000)."));
             }
 
             return plugin.Configuration.ToOptions();
@@ -465,7 +482,7 @@ namespace PetitOurs.Torry.Api
             }
             catch (System.Text.Json.JsonException)
             {
-                throw new ArgumentException("Liste des destinations illisible.");
+                throw new ArgumentException(Lang.T("Liste des destinations illisible.", "Unreadable destination list."));
             }
         }
 
@@ -484,7 +501,7 @@ namespace PetitOurs.Torry.Api
 
         private static FileOperationsService Files()
         {
-            return TorryEntryPoint.Files ?? throw new ArgumentException("Le moteur Torry n'est pas encore démarré.");
+            return TorryEntryPoint.Files ?? throw new ArgumentException(Lang.T("Le moteur Torry n'est pas encore démarré.", "The Torry engine has not started yet."));
         }
 
         private async Task<object> Run<T>(Func<TorrentTaskManager, Task<T>> action)
@@ -503,7 +520,7 @@ namespace PetitOurs.Torry.Api
 
         private static TorrentTaskManager Manager()
         {
-            return TorryEntryPoint.Manager ?? throw new ArgumentException("Le moteur Torry n'est pas encore démarré.");
+            return TorryEntryPoint.Manager ?? throw new ArgumentException(Lang.T("Le moteur Torry n'est pas encore démarré.", "The Torry engine has not started yet."));
         }
 
         /// <summary>
@@ -514,9 +531,53 @@ namespace PetitOurs.Torry.Api
         private void AssertAdministrator()
         {
             var info = _authorizationContext.GetAuthorizationInfo(Request);
+            DetectLanguage();
             if (info?.User != null && !info.User.Policy.IsAdministrator)
             {
-                throw new SecurityException("Réservé aux administrateurs.");
+                throw new SecurityException(Lang.T("Réservé aux administrateurs.", "Administrators only."));
+            }
+        }
+
+        /// <summary>
+        /// Réglage « auto » : le client web d'Emby ajoute à chaque requête la langue de son interface
+        /// (paramètre X-Emby-Language). Torry la retient comme langue détectée et l'enregistre quand elle change,
+        /// pour que les messages produits en arrière-plan restent dans la bonne langue après un redémarrage.
+        /// </summary>
+        private void DetectLanguage()
+        {
+            string culture = null;
+            try
+            {
+                culture = Request?.QueryString?["X-Emby-Language"];
+                if (string.IsNullOrEmpty(culture))
+                {
+                    culture = Request?.Headers?["X-Emby-Language"];
+                }
+            }
+            catch
+            {
+                // Requête sans paramètres : on garde la langue connue.
+            }
+
+            if (!Lang.Detect(culture) || Lang.Setting != Lang.Auto)
+            {
+                return;
+            }
+
+            var plugin = Plugin.Instance;
+            if (plugin == null)
+            {
+                return;
+            }
+
+            plugin.Configuration.DetectedLanguage = Lang.Detected;
+            try
+            {
+                plugin.SaveConfiguration();
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is System.IO.IOException)
+            {
+                // Simple confort : sans enregistrement, la langue sera redétectée à la prochaine visite.
             }
         }
     }

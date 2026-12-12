@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using PetitOurs.Torry.Core;
 using PetitOurs.Torry.Files;
 
 namespace PetitOurs.Torry.Persistence
@@ -77,7 +78,7 @@ namespace PetitOurs.Torry.Persistence
                         // Ignoré : on démarre avec une liste vide.
                     }
 
-                    warning = "Le fichier d'état de Torry était illisible ; il a été mis de côté et la liste des tâches repart à zéro.";
+                    warning = Lang.T("Le fichier d'état de Torry était illisible ; il a été mis de côté et la liste des tâches repart à zéro.", "Torry's state file was unreadable; it has been set aside and the task list starts from scratch.");
                     return new List<TaskRecord>();
                 }
             }
@@ -106,7 +107,7 @@ namespace PetitOurs.Torry.Persistence
         {
             if (string.IsNullOrEmpty(taskId) || taskId.IndexOfAny(new[] { '/', '\\', '.' }) >= 0)
             {
-                throw new UnsafePathException("Identifiant de tâche invalide.");
+                throw new UnsafePathException(Lang.T("Identifiant de tâche invalide.", "Invalid task identifier."));
             }
 
             return Path.Combine(TorrentsDirectory, taskId + ".torrent");

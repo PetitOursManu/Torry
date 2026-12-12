@@ -32,7 +32,7 @@ namespace PetitOurs.Torry.Core
         public const string AudioBooks = "audiobooks";
         public const string Mixed = "mixed";
 
-        /// <summary>Types de contenu proposés, dans l'ordre d'affichage, avec leur libellé.</summary>
+        /// <summary>Types de contenu proposés, dans l'ordre d'affichage, avec leur libellé français.</summary>
         public static readonly IReadOnlyList<KeyValuePair<string, string>> ContentTypes = new[]
         {
             new KeyValuePair<string, string>(Movies, "Films"),
@@ -44,6 +44,20 @@ namespace PetitOurs.Torry.Core
             new KeyValuePair<string, string>(Books, "Livres"),
             new KeyValuePair<string, string>(AudioBooks, "Livres audio"),
             new KeyValuePair<string, string>(Mixed, "Contenu mixte")
+        };
+
+        /// <summary>Libellés anglais (ceux qu'Emby utilise pour ses types de bibliothèque).</summary>
+        private static readonly Dictionary<string, string> EnglishLabels = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            { Movies, "Movies" },
+            { TvShows, "TV Shows" },
+            { Music, "Music" },
+            { MusicVideos, "Music Videos" },
+            { HomeVideos, "Home Videos & Photos" },
+            { Photos, "Photos" },
+            { Books, "Books" },
+            { AudioBooks, "Audiobooks" },
+            { Mixed, "Mixed Content" }
         };
 
         private static readonly HashSet<string> VideoExtensions = Set(
@@ -96,8 +110,14 @@ namespace PetitOurs.Torry.Core
         public static bool IsKnownContentType(string contentType) =>
             ContentTypes.Any(t => string.Equals(t.Key, contentType, StringComparison.Ordinal));
 
-        public static string Label(string contentType) =>
-            ContentTypes.FirstOrDefault(t => string.Equals(t.Key, contentType, StringComparison.Ordinal)).Value ?? "Contenu mixte";
+        /// <summary>Libellé du type de contenu dans la langue courante.</summary>
+        public static string Label(string contentType)
+        {
+            var known = IsKnownContentType(contentType) ? contentType : Mixed;
+            return Lang.Current == Lang.English
+                ? EnglishLabels[known]
+                : ContentTypes.First(t => string.Equals(t.Key, known, StringComparison.Ordinal)).Value;
+        }
 
         /// <summary>Types de bibliothèque Emby capables d'afficher cette catégorie de fichier.</summary>
         public static IReadOnlyList<string> CompatibleContentTypes(FileCategory category)

@@ -128,6 +128,12 @@ namespace PetitOurs.Torry.Core
 
         /// <summary>Racines navigables : « Téléchargements terminés » puis les destinations configurées.</summary>
         public List<RootView> Roots { get; set; } = new List<RootView>();
+
+        /// <summary>Langue effective de l'interface (« fr » ou « en ») : réglage manuel ou langue détectée.</summary>
+        public string Language { get; set; }
+
+        /// <summary>Réglage de langue (« auto », « fr » ou « en »).</summary>
+        public string LanguageSetting { get; set; }
     }
 
     /// <summary>Racine navigable dans l'explorateur de fichiers et utilisable comme destination.</summary>

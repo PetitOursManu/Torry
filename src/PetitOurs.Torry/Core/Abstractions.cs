@@ -48,11 +48,11 @@ namespace PetitOurs.Torry.Core
         public string NotifyNewContent(string directory) => null;
 
         public LibraryRefreshResult RefreshNow(string directory) =>
-            new LibraryRefreshResult { Refreshed = false, Message = "Bibliothèque Emby indisponible." };
+            new LibraryRefreshResult { Refreshed = false, Message = Lang.T("Bibliothèque Emby indisponible.", "Emby library unavailable.") };
 
         public IReadOnlyList<LibraryInfo> GetLibraries() => Array.Empty<LibraryInfo>();
 
-        public void AddLibraryLocation(string libraryName, string path) => throw new InvalidOperationException("Bibliothèque Emby indisponible.");
+        public void AddLibraryLocation(string libraryName, string path) => throw new InvalidOperationException(Lang.T("Bibliothèque Emby indisponible.", "Emby library unavailable."));
     }
 
     public sealed class NullLog : ITorryLog

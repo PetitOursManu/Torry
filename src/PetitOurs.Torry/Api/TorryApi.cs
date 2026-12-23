@@ -204,6 +204,47 @@ namespace PetitOurs.Torry.Api
         public string Name { get; set; }
     }
 
+    [Route("/Torry/Upload/Start", "POST", Summary = "Prépare l'envoi d'un fichier depuis le navigateur vers un dossier de l'explorateur")]
+    [Authenticated(Roles = "admin")]
+    public class StartTorryUpload : IReturn<UploadView>
+    {
+        public string Root { get; set; }
+
+        /// <summary>Dossier de destination, relatif à Root.</summary>
+        public string Path { get; set; }
+
+        public string Name { get; set; }
+
+        public long Size { get; set; }
+    }
+
+    /// <summary>Corps de la requête : octets bruts du morceau (application/octet-stream), 8 Mio au plus.</summary>
+    [Route("/Torry/Upload/{Id}/Chunk", "POST", Summary = "Ajoute un morceau à un envoi (corps binaire brut)")]
+    [Authenticated(Roles = "admin")]
+    public class AppendTorryUpload : IReturn<UploadView>, IRequiresRequestStream
+    {
+        public string Id { get; set; }
+
+        /// <summary>Position du morceau dans le fichier (octets déjà reçus).</summary>
+        public long Offset { get; set; }
+
+        public System.IO.Stream RequestStream { get; set; }
+    }
+
+    [Route("/Torry/Upload/{Id}/Complete", "POST", Summary = "Termine un envoi : le fichier est rangé dans son dossier")]
+    [Authenticated(Roles = "admin")]
+    public class CompleteTorryUpload : IReturn<UploadView>
+    {
+        public string Id { get; set; }
+    }
+
+    [Route("/Torry/Upload/{Id}/Cancel", "POST", Summary = "Abandonne un envoi et supprime le fichier partiel")]
+    [Authenticated(Roles = "admin")]
+    public class CancelTorryUpload : IReturn<UploadView>
+    {
+        public string Id { get; set; }
+    }
+
     [Route("/Torry/Files/Operations", "GET", Summary = "Déplacements récents ou en cours")]
     [Authenticated(Roles = "admin")]
     public class GetTorryFileOperations : IReturn<List<MoveOperationView>>
@@ -393,6 +434,14 @@ namespace PetitOurs.Torry.Api
 
         public object Get(GetTorryFileOperations request) => Guard(() => Files().GetOperations());
 
+        public object Post(StartTorryUpload request) => Guard(() => Uploads().Start(request.Root, request.Path, request.Name, request.Size));
+
+        public Task<object> Post(AppendTorryUpload request) => GuardAsync(() => Uploads().AppendAsync(request.Id, request.Offset, request.RequestStream));
+
+        public Task<object> Post(CompleteTorryUpload request) => GuardAsync(() => Uploads().CompleteAsync(request.Id));
+
+        public object Post(CancelTorryUpload request) => Guard(() => Uploads().Cancel(request.Id));
+
         public object Get(GetTorrySettings request)
         {
             AssertAdministrator();
@@ -497,6 +546,24 @@ namespace PetitOurs.Torry.Api
             {
                 throw new ArgumentException(ex.Message);
             }
+        }
+
+        private async Task<object> GuardAsync<T>(Func<Task<T>> action)
+        {
+            AssertAdministrator();
+            try
+            {
+                return await action().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is FileOperationException || ex is UnsafePathException || ex is TorryUserException)
+            {
+                throw new ArgumentException(ex.Message);
+            }
+        }
+
+        private static FileUploadService Uploads()
+        {
+            return TorryEntryPoint.Uploads ?? throw new ArgumentException(Lang.T("Le moteur Torry n'est pas encore démarré.", "The Torry engine has not started yet."));
         }
 
         private static FileOperationsService Files()

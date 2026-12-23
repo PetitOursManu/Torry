@@ -109,6 +109,28 @@ Note : cette empreinte est celle de la version vérifiée ce jour-là. La DLL pu
 (licence MIT, indicateur d'écoute du port), son empreinte a donc changé. `./build.sh` affiche celle de la
 version courante.
 
+## 5 undecies. Envoi de fichiers depuis le navigateur (version 0.6.0)
+
+- Tests automatisés (132 au total, tous réussis, SDK .NET 8 en conteneur), dont 19 pour l'envoi : envoi en
+  plusieurs morceaux, fichier vide, aucun fichier partiel visible pendant l'envoi, pas d'écrasement
+  (`film (2).mkv`), morceau renvoyé à la même position, trous et dépassement de la taille annoncée refusés,
+  morceau de plus de 8 Mio refusé, annulation, noms et dossiers dangereux refusés (`..`, `/`,
+  `.torry-envois`, `.torry-corbeille`), dossier des envois masqué et inaccessible, nettoyage des fichiers
+  partiels orphelins.
+- Dans `emby/embyserver:4.10.2.0` (phase `upload` de `eng/verify-api.sh`, ajoutée à `eng/verify-emby.sh`) :
+
+| Vérification | Résultat |
+|---|---|
+| Début d'envoi sans jeton / non admin | 401 / 403 |
+| Morceau envoyé par un non-admin | 403 |
+| Nom `../evil.bin`, dossier `.torry-envois` | 400 |
+| Fichier aléatoire de 20 Mio en 3 morceaux binaires (`application/octet-stream`) | 200 à chaque morceau, 20 971 520 octets reçus, SHA-256 identique à la source |
+| Morceau à une position inattendue | 400 |
+| Liste du dossier après l'envoi | Fichier présent avec sa taille, `.torry-envois` absent |
+| Second envoi sous le même nom | Enregistré sous « Envoi test (2).bin », original intact |
+| Annulation, puis nouveau morceau | 200, puis 400 ; aucun `.part` restant |
+| Interface : bouton « Envoyer des fichiers », fichier de 9,5 Mio (2 morceaux) | Badge « Envoyé », fichier aussitôt dans la liste, SHA-256 identique sur le serveur |
+
 ## 5 decies. Version anglaise (version 0.5.0)
 
 - Client web d'Emby 4.10.2 (`globalize.js`, `apiclient.js`) : la langue d'affichage vient du réglage

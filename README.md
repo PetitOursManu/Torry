@@ -46,6 +46,8 @@ qBittorrent, ni Radarr ou Sonarr, ni service de débridage).
 - **Onglet « Fichiers »** : mini explorateur pour parcourir, déplacer, renommer, créer des dossiers et
   supprimer (avec **corbeille** restaurable) dans les téléchargements terminés et les destinations, y compris
   plusieurs éléments à la fois.
+- **Envoi de fichiers depuis votre ordinateur** : un fichier qui ne vient pas d'un torrent (vidéo, album,
+  livre…) se copie sur le serveur en un clic depuis l'onglet « Fichiers », ou par glisser-déposer.
 - **Interface en français ou en anglais.** Par défaut (réglage « Automatique »), Torry suit la langue
   d'affichage choisie dans Emby : français si elle est française, anglais sinon. Le réglage **Réglages › Langue**
   permet d'imposer le français ou l'anglais. Les messages du serveur (erreurs, états des tâches, résultats des
@@ -94,6 +96,16 @@ directement dans `<destination>/<Nom du torrent>/` : il n'y a pas d'étape inter
 - naviguer dans les dossiers et sous-dossiers : un clic sur la ligne d'un dossier l'ouvre ; « Dossier
   parent » et le fil d'Ariane permettent de remonter ;
 - créer un dossier, **renommer**, **déplacer** un fichier ou un dossier ;
+- **envoyer des fichiers depuis votre ordinateur** : bouton « Envoyer des fichiers » (plusieurs fichiers à la
+  fois), ou glisser-déposer sur la liste. Les fichiers arrivent dans le dossier affiché, un par un, avec leur
+  progression, leur débit et le temps restant ; chaque envoi peut être annulé. L'envoi se fait par morceaux de
+  8 Mio : une coupure réseau brève est rattrapée automatiquement, sans tout renvoyer. Pendant l'envoi, le
+  fichier est écrit dans un dossier caché `.torry-envois/` de la racine (invisible pour Emby, même volume) ;
+  il n'apparaît dans le dossier, et donc dans la bibliothèque, qu'une fois complet. Rien n'est écrasé
+  (`film (2).mkv` si le nom existe déjà), l'espace disque est vérifié avant de commencer et la bibliothèque est
+  actualisée à la fin. Gardez la page ouverte pendant l'envoi : la fermer l'interrompt, et le fichier partiel
+  est supprimé au bout d'une heure. Les dossiers ne s'envoient pas tels quels : ouvrez-les et sélectionnez
+  leurs fichiers ;
 - **sélection multiple** : cochez plusieurs fichiers ou dossiers (ou « Tout sélectionner »), puis
   « Déplacer les N éléments… ». La destination est proposée d'après l'ensemble de la sélection, et un
   déplacement est lancé par élément ;
@@ -251,7 +263,7 @@ docker exec "$CONTAINER" grep -i "torry" /config/logs/embyserver.txt | tail -3
 Vous devez voir :
 
 ```
-Info App: Loading PetitOurs.Torry, Version=0.5.0.0 ... from /config/plugins/PetitOurs.Torry.dll
+Info App: Loading PetitOurs.Torry, Version=0.6.0.0 ... from /config/plugins/PetitOurs.Torry.dll
 Info Torry: Torry démarré : 0 tâche(s), port BitTorrent 6881.
 ```
 

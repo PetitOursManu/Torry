@@ -162,6 +162,59 @@ case "$PHASE" in
     check "fichiers supprimés" "$(jq -r .DeletedFiles /tmp/body)" "3"
     ;;
 
+  upload)
+    # Envoi de fichiers depuis le navigateur : morceaux binaires bruts (application/octet-stream), 8 Mio au plus.
+    TOKEN="$(cat $STATE/admin.token)"
+    GUEST="$(cat $STATE/guest.token)"
+    START='{"Root":"complete","Path":"","Name":"Envoi test.bin","Size":20971520}'
+    check "envoi sans jeton -> 401" "$(code POST /Torry/Upload/Start '' "$START")" "401"
+    check "envoi non admin -> 403" "$(code POST /Torry/Upload/Start "$GUEST" "$START")" "403"
+    check "nom dangereux refusé -> 400" "$(code POST /Torry/Upload/Start "$TOKEN" '{"Root":"complete","Path":"","Name":"../evil.bin","Size":1}')" "400"
+    check "dossier interne refusé -> 400" "$(code POST /Torry/Upload/Start "$TOKEN" '{"Root":"complete","Path":".torry-envois","Name":"x.bin","Size":1}')" "400"
+
+    head -c 20971520 /dev/urandom > /tmp/up.bin
+    sha256sum /tmp/up.bin | cut -d' ' -f1 > "$STATE/upload.sha256"
+    check "début d'envoi -> 200" "$(code POST /Torry/Upload/Start "$TOKEN" "$START")" "200"
+    UP="$(jq -r .Id /tmp/body)"
+    CHUNK="$(jq -r .ChunkSize /tmp/body)"
+    check "taille des morceaux" "$CHUNK" "8388608"
+    rm -f /tmp/up.part.*
+    split -b "$CHUNK" -a 2 /tmp/up.bin /tmp/up.part.
+    chunk() { # chunk JETON ID POSITION FICHIER -> code HTTP
+      curl -s -o /tmp/body -w '%{http_code}' -X POST -H "X-Emby-Token: $1" -H 'Content-Type: application/octet-stream' \
+        --data-binary @"$4" "$BASE/Torry/Upload/$2/Chunk?Offset=$3"
+    }
+    check "morceau non admin -> 403" "$(chunk "$GUEST" "$UP" 0 /tmp/up.part.aa)" "403"
+    check "morceau à une position inattendue -> 400" "$(chunk "$TOKEN" "$UP" 4096 /tmp/up.part.aa)" "400"
+    OFFSET=0
+    for f in /tmp/up.part.*; do
+      c="$(chunk "$TOKEN" "$UP" "$OFFSET" "$f")"
+      [ "$c" = "200" ] || fail "morceau à la position $OFFSET -> $c : $(cat /tmp/body)"
+      OFFSET="$(jq -r .Received /tmp/body)"
+    done
+    check "octets reçus (3 morceaux)" "$OFFSET" "20971520"
+    check "fin d'envoi -> 200" "$(code POST "/Torry/Upload/$UP/Complete" "$TOKEN" '{}')" "200"
+    check "fichier rangé dans le dossier" "$(jq -r .Path /tmp/body)" "Envoi test.bin"
+    curl -s -H "X-Emby-Token: $TOKEN" "$BASE/Torry/Files?Root=complete&Path=" > /tmp/list.json
+    check "fichier visible dans l'explorateur" "$(jq -r '.Entries[] | select(.Name=="Envoi test.bin") | .Size' /tmp/list.json)" "20971520"
+    check "dossier des envois masqué" "$(jq -r '[.Entries[] | select(.Name==".torry-envois")] | length' /tmp/list.json)" "0"
+
+    # Même nom : jamais d'écrasement
+    printf 'petit' > /tmp/small.bin
+    code POST /Torry/Upload/Start "$TOKEN" '{"Root":"complete","Path":"","Name":"Envoi test.bin","Size":5}' >/dev/null
+    UP2="$(jq -r .Id /tmp/body)"
+    chunk "$TOKEN" "$UP2" 0 /tmp/small.bin >/dev/null
+    code POST "/Torry/Upload/$UP2/Complete" "$TOKEN" '{}' >/dev/null
+    check "collision de nom (pas d'écrasement)" "$(jq -r .Name /tmp/body)" "Envoi test (2).bin"
+
+    # Annulation : le fichier partiel disparaît
+    code POST /Torry/Upload/Start "$TOKEN" '{"Root":"complete","Path":"","Name":"Annule.bin","Size":20971520}' >/dev/null
+    UP3="$(jq -r .Id /tmp/body)"
+    chunk "$TOKEN" "$UP3" 0 /tmp/up.part.aa >/dev/null
+    check "annulation -> 200" "$(code POST "/Torry/Upload/$UP3/Cancel" "$TOKEN" '{}')" "200"
+    check "envoi annulé inutilisable -> 400" "$(chunk "$TOKEN" "$UP3" 8388608 /tmp/up.part.ab)" "400"
+    ;;
+
   *)
     echo "phase inconnue: $PHASE" >&2; exit 2;;
 esac

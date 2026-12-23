@@ -346,6 +346,30 @@ namespace PetitOurs.Torry.Core
         public List<string> Locations { get; set; } = new List<string>();
     }
 
+    /// <summary>État d'un envoi de fichier depuis le navigateur (onglet « Fichiers »).</summary>
+    public sealed class UploadView
+    {
+        public string Id { get; set; }
+
+        /// <summary>Nom du fichier ; après la finalisation, nom réellement enregistré (« film (2).mkv » si collision).</summary>
+        public string Name { get; set; }
+
+        public long Size { get; set; }
+
+        /// <summary>Octets reçus : position où envoyer le prochain morceau.</summary>
+        public long Received { get; set; }
+
+        /// <summary>Taille maximale d'un morceau (octets).</summary>
+        public int ChunkSize { get; set; }
+
+        public bool Completed { get; set; }
+
+        /// <summary>Chemin relatif du fichier enregistré (après la finalisation).</summary>
+        public string Path { get; set; }
+
+        public string Message { get; set; }
+    }
+
     public sealed class RemoveResult
     {
         public int DeletedFiles { get; set; }

@@ -65,7 +65,20 @@ namespace PetitOurs.Torry.Files
         /// </summary>
         public const string TrashFolderName = ".torry-corbeille";
 
+        /// <summary>
+        /// Fichiers en cours d'envoi depuis le navigateur (un .part par envoi), à la racine de chaque dossier :
+        /// même volume que la destination (finalisation instantanée) et invisibles pour Emby (point initial).
+        /// </summary>
+        public const string UploadFolderName = ".torry-envois";
+
         private static readonly char[] Separators = { '/', '\\' };
+
+        /// <summary>Vrai pour les dossiers internes de Torry (corbeille, envois), jamais accessibles par l'explorateur.</summary>
+        public static bool IsReservedName(string name)
+        {
+            return string.Equals(name, TrashFolderName, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, UploadFolderName, StringComparison.OrdinalIgnoreCase);
+        }
 
         /// <summary>Chemin absolu correspondant à un chemin relatif dans une racine (aucune sortie possible).</summary>
         public static string Resolve(BrowseRoot root, string relative)
@@ -83,9 +96,9 @@ namespace PetitOurs.Torry.Files
             }
 
             var firstComponent = cleaned.Split(Separators)[0];
-            if (string.Equals(firstComponent, TrashFolderName, StringComparison.OrdinalIgnoreCase))
+            if (IsReservedName(firstComponent))
             {
-                throw new UnsafePathException(Lang.T("Ce dossier est réservé à la corbeille de Torry.", "This folder is reserved for Torry's trash."));
+                throw new UnsafePathException(Lang.T("Ce dossier est réservé au fonctionnement interne de Torry.", "This folder is reserved for Torry's internal use."));
             }
 
             var full = PathGuard.CombineInside(rootPath, cleaned);
@@ -147,9 +160,9 @@ namespace PetitOurs.Torry.Files
             {
                 try
                 {
-                    if (string.Equals(entry.Name, TrashFolderName, StringComparison.OrdinalIgnoreCase) && string.IsNullOrEmpty(view.Path))
+                    if (IsReservedName(entry.Name) && string.IsNullOrEmpty(view.Path))
                     {
-                        continue; // corbeille masquée
+                        continue; // corbeille et envois en cours masqués
                     }
 
                     if (entry.LinkTarget != null || (entry.Attributes & FileAttributes.ReparsePoint) != 0)
@@ -208,6 +221,11 @@ namespace PetitOurs.Torry.Files
             if (!PathGuard.TryValidateRelativePath(trimmed, out var reason))
             {
                 throw new FileOperationException(Lang.T("Nom refusé (" + reason + ").", "Name rejected (" + reason + ")."));
+            }
+
+            if (IsReservedName(trimmed))
+            {
+                throw new FileOperationException(Lang.T("Ce nom est réservé au fonctionnement interne de Torry.", "This name is reserved for Torry's internal use."));
             }
 
             return trimmed;

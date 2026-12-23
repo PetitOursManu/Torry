@@ -106,6 +106,13 @@ serveur Emby, pas l'application.
   supprimé définitivement. Les liens symboliques sont masqués et jamais suivis :
   un déplacement entre volumes ne recopie pas les liens qu'un dossier contient. La liste d'un dossier est
   limitée à 2000 éléments.
+- **Envoi de fichiers depuis le navigateur** : par morceaux de 8 Mio (corps binaire brut), un fichier à la fois.
+  Derrière un reverse proxy, la taille maximale d'une requête doit dépasser 8 Mio : Traefik et Caddy (Coolify)
+  n'imposent pas de limite par défaut, nginx limite à 1 Mio (`client_max_body_size 16m;` à ajouter), et
+  Cloudflare accepte 100 Mio sur l'offre gratuite. L'envoi dépend de la page ouverte : fermer ou
+  recharger l'onglet l'interrompt (le navigateur demande d'abord confirmation). Les fichiers partiels
+  abandonnés sont supprimés après une heure sans activité, y compris après un redémarrage d'Emby. Pas
+  d'envoi de dossier entier : seuls des fichiers. 16 envois simultanés au plus sur le serveur.
 - **Déplacements entre volumes** : copie suivie d'une suppression, exécutée en arrière-plan et un déplacement à
   la fois. Un gros dossier peut prendre plusieurs minutes, pendant lesquelles les autres déplacements attendent.
   Le déplacement d'un fichier seul n'affiche sa progression qu'à la fin (copie faite par .NET).

@@ -1853,7 +1853,7 @@ namespace PetitOurs.Torry.Engine
             }
         }
 
-        private static string FormatBytes(long bytes)
+        internal static string FormatBytes(long bytes)
         {
             var english = Lang.Current == Lang.English;
             string[] units = english ? new[] { "B", "KiB", "MiB", "GiB", "TiB" } : new[] { "o", "Kio", "Mio", "Gio", "Tio" };

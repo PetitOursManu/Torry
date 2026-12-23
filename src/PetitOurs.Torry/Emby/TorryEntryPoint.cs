@@ -46,6 +46,9 @@ namespace PetitOurs.Torry.Emby
         /// <summary>Explorateur de fichiers (déplacements) utilisé par l'API.</summary>
         public static FileOperationsService Files { get; private set; }
 
+        /// <summary>Envois de fichiers depuis le navigateur (onglet « Fichiers »).</summary>
+        public static FileUploadService Uploads { get; private set; }
+
         public void Run()
         {
             var configuration = Plugin.Instance?.Configuration ?? new PluginConfiguration();
@@ -70,6 +73,7 @@ namespace PetitOurs.Torry.Emby
             _manager = new TorrentTaskManager(store, options, log, library);
             Manager = _manager;
             Files = new FileOperationsService(_manager, library, log);
+            Uploads = new FileUploadService(_manager.GetBrowseRoots, library, log);
 
             // Démarrage asynchrone : la restauration des tâches et le moteur ne retardent pas Emby.
             _ = Task.Run(async () =>
@@ -91,6 +95,9 @@ namespace PetitOurs.Torry.Emby
             _manager = null;
             Manager = null;
             Files = null;
+            var uploads = Uploads;
+            Uploads = null;
+            uploads?.Dispose();
             if (manager == null)
             {
                 return;

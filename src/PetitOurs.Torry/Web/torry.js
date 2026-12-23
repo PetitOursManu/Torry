@@ -66,6 +66,11 @@ define(['baseView', 'loading', 'globalize', 'emby-scroller'], function (BaseView
         'Seuls le dossier des téléchargements terminés et les dossiers de destination (onglet Réglages) sont accessibles. Les fichiers en cours de partage peuvent être déplacés : leur partage est alors arrêté.':
             'Only the completed downloads folder and the destination folders (Settings tab) are accessible. Files being seeded can be moved: seeding then stops.',
         'Déplacements': 'Moves',
+        'Envoyer des fichiers': 'Upload files',
+        'Copie des fichiers de votre ordinateur dans le dossier affiché. Vous pouvez aussi les glisser sur la liste.':
+            'Copies files from your computer into the folder shown. You can also drag them onto the list.',
+        "« Envoyer des fichiers » copie des fichiers de votre ordinateur dans le dossier affiché (ou glissez-les sur la liste). Ils n'apparaissent qu'une fois l'envoi terminé, et rien n'est jamais écrasé.":
+            '“Upload files” copies files from your computer into the folder shown (or drag them onto the list). They only appear once the upload is finished, and nothing is ever overwritten.',
         'Aucun déplacement récent.': 'No recent moves.',
         'Langue': 'Language',
         "Langue de l'interface": 'Interface language',
@@ -150,7 +155,7 @@ define(['baseView', 'loading', 'globalize', 'emby-scroller'], function (BaseView
     };
 
     // Zones remplies par le script : jamais retraduites (noms de torrents, de fichiers…).
-    var DYNAMIC_SELECTOR = '.torry-engine, .torry-notice, .torry-tasks, .torry-fs-list, .torry-trash-list, .torry-trash-summary, '
+    var DYNAMIC_SELECTOR = '.torry-engine, .torry-notice, .torry-tasks, .torry-fs-list, .torry-fs-uploads, .torry-trash-list, .torry-trash-summary, '
         + '.torry-fs-ops, .torry-dests, .torry-files, .torry-crumbs, .torry-move-items, .torry-fsdel-items, .torry-fs-message, '
         + '.torry-prepare-result, .torry-settings-message, .torry-move-result, .torry-move-summary, .torry-move-hint, '
         + '.torry-fsdel-summary, .torry-fsdel-trashnote, .torry-files-summary, .torry-delete-name, .torry-fs-selcount, '
@@ -419,6 +424,51 @@ define(['baseView', 'loading', 'globalize', 'emby-scroller'], function (BaseView
         return Promise.resolve((err && err.message) || L('Erreur inconnue.', 'Unknown error.'));
     }
 
+    // ---- envoi de fichiers (corps binaire brut, hors ApiClient.ajax qui sérialise les objets)
+
+    function accessToken() {
+        try {
+            if (typeof ApiClient.accessToken === 'function') {
+                return ApiClient.accessToken();
+            }
+        } catch (e) {
+            // ancien client
+        }
+        return (ApiClient._serverInfo && ApiClient._serverInfo.AccessToken) || '';
+    }
+
+    function uploadChunk(id, offset, blob, signal) {
+        var url = ApiClient.getUrl('Torry/Upload/' + encodeURIComponent(id) + '/Chunk', { Offset: offset });
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'X-Emby-Token': accessToken(), 'Content-Type': 'application/octet-stream', 'Accept': 'application/json' },
+            body: blob,
+            signal: signal
+        }).then(function (response) {
+            if (!response.ok) {
+                throw response;
+            }
+            return response.json();
+        });
+    }
+
+    function delay(ms) {
+        return new Promise(function (resolve) { setTimeout(resolve, ms); });
+    }
+
+    // Coupure réseau ou erreur passagère du serveur : le morceau peut être renvoyé à la même position.
+    function isRetryable(err) {
+        if (err && err.name === 'AbortError') {
+            return false;
+        }
+        if (err && typeof err.status === 'number') {
+            return err.status >= 500 || err.status === 408 || err.status === 429;
+        }
+        return true;
+    }
+
+    var UPLOAD_RETRIES = 4;
+
     function badgeClass(state) {
         if (state === 'Error') {
             return 'torry-badge torry-badge-err';
@@ -603,6 +653,72 @@ define(['baseView', 'loading', 'globalize', 'emby-scroller'], function (BaseView
         });
         view.querySelector('.torry-fs-reload').addEventListener('click', function () { instance.browse(instance.fs.root, instance.fs.path); });
         view.querySelector('.torry-fs-mkdir').addEventListener('click', function () { instance.createFolder(); });
+
+        // Envoi de fichiers : bouton, ou glisser-déposer sur la liste
+        this.uploads = [];
+        var uploadInput = view.querySelector('.torry-fs-upload-input');
+        view.querySelector('.torry-fs-upload').addEventListener('click', function () {
+            uploadInput.value = '';
+            uploadInput.click();
+        });
+        uploadInput.addEventListener('change', function () {
+            instance.enqueueUploads(Array.prototype.slice.call(uploadInput.files || []), 0);
+            uploadInput.value = '';
+        });
+        view.querySelector('.torry-fs-uploads').addEventListener('click', function (e) {
+            var b = e.target.closest('button[data-upload]');
+            if (!b) {
+                return;
+            }
+            if (b.getAttribute('data-upload') === 'cancel') {
+                instance.cancelUpload(b.getAttribute('data-key'));
+            } else if (b.getAttribute('data-upload') === 'clear') {
+                instance.clearUploads();
+            }
+        });
+        var hasFiles = function (e) {
+            return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
+        };
+        var dropZone = view.querySelector('.torry-fs-list');
+        dropZone.addEventListener('dragover', function (e) {
+            if (hasFiles(e) && instance.fs.root) {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'copy';
+                dropZone.classList.add('is-drop');
+            }
+        });
+        dropZone.addEventListener('dragleave', function (e) {
+            if (!dropZone.contains(e.relatedTarget)) {
+                dropZone.classList.remove('is-drop');
+            }
+        });
+        dropZone.addEventListener('drop', function (e) {
+            dropZone.classList.remove('is-drop');
+            if (!hasFiles(e)) {
+                return;
+            }
+            e.preventDefault();
+            // Les dossiers ne sont pas envoyés (le navigateur ne fournit pas leur contenu par ce biais).
+            var files = [];
+            var skipped = 0;
+            var items = e.dataTransfer.items;
+            Array.prototype.forEach.call(e.dataTransfer.files || [], function (file, i) {
+                var entry = items && items[i] && items[i].webkitGetAsEntry ? items[i].webkitGetAsEntry() : null;
+                if (entry && entry.isDirectory) {
+                    skipped++;
+                } else {
+                    files.push(file);
+                }
+            });
+            instance.enqueueUploads(files, skipped);
+        });
+        this.beforeUnload = function (e) {
+            if (instance.uploadsActive()) {
+                e.preventDefault();
+                e.returnValue = '';
+                return '';
+            }
+        };
         view.querySelector('.torry-fs-crumbs').addEventListener('click', function (e) {
             var b = e.target.closest('button[data-path]');
             if (b) {
@@ -774,6 +890,7 @@ define(['baseView', 'loading', 'globalize', 'emby-scroller'], function (BaseView
                 }
                 this.refreshOperations();
             }
+            this.renderUploads();
         }
     };
 
@@ -800,6 +917,18 @@ define(['baseView', 'loading', 'globalize', 'emby-scroller'], function (BaseView
             clearInterval(this.timer);
             this.timer = null;
         }
+        (this.uploads || []).forEach(function (u) {
+            if (u.state === 'pending' || u.state === 'running') {
+                u.state = 'canceled';
+                if (u.controller) {
+                    u.controller.abort();
+                }
+                if (u.id) {
+                    api('POST', 'Torry/Upload/' + encodeURIComponent(u.id) + '/Cancel', {}).catch(function () { });
+                }
+            }
+        });
+        window.removeEventListener('beforeunload', this.beforeUnload);
         BaseView.prototype.destroy.apply(this, arguments);
     };
 
@@ -1737,6 +1866,220 @@ define(['baseView', 'loading', 'globalize', 'emby-scroller'], function (BaseView
                 }
             }
         });
+    };
+
+    // ---- envoi de fichiers depuis l'ordinateur
+
+    View.prototype.uploadsActive = function () {
+        return (this.uploads || []).some(function (u) { return u.state === 'pending' || u.state === 'running'; });
+    };
+
+    // Met des fichiers en file : ils seront envoyés un par un dans le dossier affiché au moment du choix.
+    View.prototype.enqueueUploads = function (files, skippedFolders) {
+        var instance = this;
+        if (skippedFolders) {
+            this.notifyFiles(L('Les dossiers ne peuvent pas être envoyés : ouvrez-les et sélectionnez leurs fichiers.',
+                'Folders cannot be uploaded: open them and select their files.'), true);
+        }
+        if (!files || !files.length) {
+            return;
+        }
+        if (!this.fs.root) {
+            this.notifyFiles(L('Choisissez d’abord un dossier.', 'Choose a folder first.'), true);
+            return;
+        }
+        var root = (this.roots || []).filter(function (r) { return r.Id === instance.fs.root; })[0];
+        var where = (root ? root.Name : '') + (this.fs.path ? ' › ' + this.fs.path.split('/').join(' › ') : '');
+        files.forEach(function (file) {
+            instance.uploads.push({
+                key: newId(),
+                file: file,
+                root: instance.fs.root,
+                path: instance.fs.path,
+                where: where,
+                state: 'pending',
+                sent: 0
+            });
+        });
+        window.addEventListener('beforeunload', this.beforeUnload);
+        this.renderUploads();
+        this.processUploads();
+    };
+
+    View.prototype.processUploads = function () {
+        var instance = this;
+        if (this.uploadRunning) {
+            return;
+        }
+        var next = this.uploads.filter(function (u) { return u.state === 'pending'; })[0];
+        if (!next) {
+            window.removeEventListener('beforeunload', this.beforeUnload);
+            return;
+        }
+        this.uploadRunning = true;
+        this.uploadOne(next).then(function () {
+            instance.uploadRunning = false;
+            // Liste à jour si l'on regarde toujours le dossier qui vient de recevoir le fichier.
+            if (next.state === 'done' && instance.activeTab === 'files' && !instance.trashVisible
+                && instance.fs.root === next.root && instance.fs.path === next.path) {
+                instance.browse(instance.fs.root, instance.fs.path);
+            }
+            instance.processUploads();
+        });
+    };
+
+    View.prototype.uploadOne = function (u) {
+        var instance = this;
+        u.state = 'running';
+        u.startedAt = Date.now();
+        u.controller = typeof AbortController === 'function' ? new AbortController() : null;
+        this.renderUploads();
+        var signal = u.controller ? u.controller.signal : undefined;
+        var chunkSize = 8 * 1024 * 1024;
+
+        function sendFrom(offset, attempt) {
+            if (u.state !== 'running') {
+                return Promise.resolve();
+            }
+            if (offset >= u.file.size) {
+                return api('POST', 'Torry/Upload/' + encodeURIComponent(u.id) + '/Complete', {});
+            }
+            var end = Math.min(u.file.size, offset + chunkSize);
+            return uploadChunk(u.id, offset, u.file.slice(offset, end), signal).then(function (result) {
+                u.sent = result.Received;
+                instance.renderUploads();
+                return sendFrom(result.Received, 0);
+            }, function (err) {
+                if (u.state === 'running' && attempt < UPLOAD_RETRIES && isRetryable(err)) {
+                    u.retrying = true;
+                    instance.renderUploads();
+                    return delay(1000 * Math.pow(2, attempt)).then(function () {
+                        u.retrying = false;
+                        return sendFrom(offset, attempt + 1);
+                    });
+                }
+                throw err;
+            });
+        }
+
+        return api('POST', 'Torry/Upload/Start', { Root: u.root, Path: u.path, Name: u.file.name, Size: u.file.size }).then(function (session) {
+            u.id = session.Id;
+            chunkSize = session.ChunkSize || chunkSize;
+            if (u.state !== 'running') {
+                // Annulé pendant la préparation.
+                return api('POST', 'Torry/Upload/' + encodeURIComponent(u.id) + '/Cancel', {});
+            }
+            return sendFrom(0, 0).then(function (done) {
+                if (u.state !== 'running') {
+                    return;
+                }
+                u.state = 'done';
+                u.sent = u.file.size;
+                u.message = (done && done.Message) || L('Envoyé.', 'Uploaded.');
+            });
+        }).catch(function (err) {
+            if (u.state !== 'running') {
+                return;
+            }
+            return readError(err).then(function (message) {
+                u.state = 'error';
+                u.message = message;
+                if (u.id) {
+                    api('POST', 'Torry/Upload/' + encodeURIComponent(u.id) + '/Cancel', {}).catch(function () { });
+                }
+            });
+        }).then(function () {
+            u.controller = null;
+            u.file = u.state === 'done' || u.state === 'error' || u.state === 'canceled' ? { name: u.file.name, size: u.file.size } : u.file;
+            instance.renderUploads();
+        });
+    };
+
+    View.prototype.cancelUpload = function (key) {
+        var u = (this.uploads || []).filter(function (x) { return x.key === key; })[0];
+        if (!u || (u.state !== 'pending' && u.state !== 'running')) {
+            return;
+        }
+        var wasRunning = u.state === 'running';
+        u.state = 'canceled';
+        u.message = L('Envoi annulé.', 'Upload canceled.');
+        if (wasRunning) {
+            if (u.controller) {
+                u.controller.abort();
+            }
+            if (u.id) {
+                api('POST', 'Torry/Upload/' + encodeURIComponent(u.id) + '/Cancel', {}).catch(function () { });
+            }
+        }
+        this.renderUploads();
+        if (!this.uploadsActive()) {
+            window.removeEventListener('beforeunload', this.beforeUnload);
+        }
+    };
+
+    View.prototype.clearUploads = function () {
+        this.uploads = (this.uploads || []).filter(function (u) { return u.state === 'pending' || u.state === 'running'; });
+        this.renderUploads();
+    };
+
+    View.prototype.renderUploads = function () {
+        var box = this.view.querySelector('.torry-fs-uploads');
+        var list = this.uploads || [];
+        if (!box) {
+            return;
+        }
+        if (!list.length) {
+            box.hidden = true;
+            box.innerHTML = '';
+            return;
+        }
+        var html = list.map(function (u) {
+            var size = u.file ? u.file.size : 0;
+            var pct = size > 0 ? Math.min(100, 100 * u.sent / size) : (u.state === 'done' ? 100 : 0);
+            var label = {
+                pending: L('En attente', 'Waiting'),
+                running: u.retrying ? L('Nouvel essai…', 'Retrying…') : L('Envoi en cours', 'Uploading'),
+                done: L('Envoyé', 'Uploaded'),
+                error: L('Erreur', 'Error'),
+                canceled: L('Annulé', 'Canceled')
+            }[u.state];
+            var badge = u.state === 'error' ? 'torry-badge torry-badge-err' : (u.state === 'done' ? 'torry-badge torry-badge-ok' : 'torry-badge');
+            var meta = [];
+            if (u.state === 'running') {
+                var elapsed = (Date.now() - u.startedAt) / 1000;
+                var rate = elapsed > 0.5 ? u.sent / elapsed : 0;
+                meta.push(formatBytes(u.sent) + ' / ' + formatBytes(size));
+                if (rate > 0) {
+                    meta.push(formatRate(rate));
+                    meta.push(L('reste ', 'remaining ') + formatDuration((size - u.sent) / rate));
+                }
+            } else {
+                meta.push(formatBytes(size));
+            }
+            return '<div class="torry-upload"><div class="torry-upload-head">'
+                + '<i class="md-icon torry-fs-icon">file_upload</i>'
+                + '<div class="torry-upload-name">' + escapeHtml(u.file ? u.file.name : '') + '</div>'
+                + '<span class="' + badge + '">' + escapeHtml(label) + '</span>'
+                + (u.state === 'pending' || u.state === 'running'
+                    ? '<button type="button" class="torry-btn torry-btn-small" data-upload="cancel" data-key="' + escapeHtml(u.key) + '">' + L('Annuler', 'Cancel') + '</button>'
+                    : '')
+                + '</div>'
+                + '<div class="torry-note">→ ' + escapeHtml(u.where) + '</div>'
+                + (u.state === 'running' ? '<div class="torry-bar"><div style="width:' + pct.toFixed(1) + '%"></div></div>' : '')
+                + '<div class="torry-meta">' + meta.map(function (m) { return '<span>' + escapeHtml(m) + '</span>'; }).join('') + '</div>'
+                + (u.message ? '<div class="' + (u.state === 'error' ? 'torry-error' : 'torry-note') + '">' + escapeHtml(u.message) + '</div>' : '')
+                + '</div>';
+        }).join('');
+        var active = list.filter(function (u) { return u.state === 'pending' || u.state === 'running'; }).length;
+        html += '<div class="torry-uploads-foot"><span class="torry-note" style="margin:0;">'
+            + escapeHtml(active
+                ? L('Gardez cette page ouverte pendant l’envoi.', 'Keep this page open while uploading.')
+                : L('Envois terminés.', 'Uploads finished.'))
+            + '</span>'
+            + (active < list.length ? '<button type="button" class="torry-btn torry-btn-small" data-upload="clear">' + L('Effacer les envois terminés', 'Clear finished uploads') + '</button>' : '')
+            + '</div>';
+        box.innerHTML = html;
+        box.hidden = false;
     };
 
     // ---- réglages : dossiers de destination

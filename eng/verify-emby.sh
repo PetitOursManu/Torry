@@ -105,6 +105,14 @@ done
 log "Phase 4 : magnet (pair entrant), collision de nom, pause/reprise, suppression des fichiers"
 api magnet
 
+log "Phase 5 : envoi de fichiers depuis le navigateur (morceaux binaires)"
+api upload
+docker run --rm -v $P-downloads:/downloads -v $P-state:/state alpine sh -c '
+  test "$(sha256sum "/downloads/complete/Envoi test.bin" | cut -d" " -f1)" = "$(cat /state/upload.sha256)" \
+    && echo "PASS  fichier envoyé identique à la source (sha256)" || echo "FAIL  fichier envoyé différent ou absent"
+  test -z "$(find /downloads/complete -name "*.part")" && echo "PASS  aucun fichier partiel restant" || echo "FAIL  fichier partiel restant"' \
+  | tee -a /tmp/torry-disk.txt
+
 log "Journaux Emby : aucune fuite de lien magnet"
 LOGS=$(docker exec $P-emby sh -c 'cat /config/logs/*.txt' 2>/dev/null || true)
 if printf '%s' "$LOGS" | grep -qi 'magnet:\|xt=urn:btih'; then
